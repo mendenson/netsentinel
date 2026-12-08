@@ -4,8 +4,11 @@ A modular Python-based network traffic monitoring and security analysis toolkit.
 
 ![Python](https://img.shields.io/badge/Python-3.12%2B-blue)
 ![Platform](https://img.shields.io/badge/Platform-Linux-lightgrey)
-![Version](https://img.shields.io/badge/Version-0.1.0-blue)
+[![Release](https://img.shields.io/badge/Release-v0.1.0-blue)](https://github.com/mendenson/netsentinel/releases/tag/v0.1.0)
 ![License](https://img.shields.io/badge/License-MIT-green)
+[![NetSentinel CI](https://github.com/mendenson/netsentinel/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mendenson/netsentinel/actions/workflows/ci.yml)
+![Coverage](https://img.shields.io/badge/v0.1.0%20Coverage-98.58%25-brightgreen)
+![Tests](https://img.shields.io/badge/v0.1.0%20Tests-25%20passed-brightgreen)
 ![Status](https://img.shields.io/badge/Status-In%20Development-orange)
 
 ## Overview
