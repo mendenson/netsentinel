@@ -263,6 +263,31 @@ The workflow runs on pushes and pull requests targeting the main branch.
 
 NetSentinel is intended for authorized monitoring, educational laboratories, defensive cybersecurity research, and legitimate network troubleshooting.
 
+## Security Assessment
+
+NetSentinel follows secure software development practices, including automated
+testing, dependency vulnerability auditing, static security analysis, and
+Git history secret scanning.
+
+### Latest Local Security Assessment
+
+Assessment date: December 8, 2026.
+
+| Security Control | Result |
+|---|---|
+| Automated tests | 25 passed |
+| Statement coverage | 99.05% |
+| Combined code coverage | 98.58% |
+| Dependency vulnerabilities reported | 0 |
+| Static security analysis findings | 0 |
+| Secrets detected in reviewed history | 0 |
+
+These results reflect the documented assessment scope and do not guarantee
+the absence of vulnerabilities.
+
+For detailed findings, remediation actions, and residual risks, see the
+[Security Assessment Report](docs/security-assessment.md).
+
 ## Known Limitations
 
 - Currently developed and validated on Linux.
