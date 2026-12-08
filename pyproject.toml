@@ -21,3 +21,8 @@ dev = [
 	"pytest==9.2.0",
 	"pytest-cov==7.1.0"
 ]
+
+security = [
+    "bandit==1.9.4",
+    "pip-audit"
+]
