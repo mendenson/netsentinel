@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "netsentinel"
 version = "0.1.0"
-description = "A modular network security monioting and threat detection tool."
+description = "A modular network traffic monitoring and security analysis toolkit."
 readme = "README.md"
 requires-python = ">=3.12"
 
@@ -15,3 +15,19 @@ dependencies = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[project.optional-dependencies]
+dev = [
+	"pytest==9.2.0",
+	"pytest-cov==7.1.0"
+]
+
+security = [
+    "bandit==1.9.4",
+    "pip-audit"
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_functions = ["test_*"]

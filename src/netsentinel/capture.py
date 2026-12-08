@@ -1,0 +1,223 @@
+import argparse
+import sys
+
+from datetime import datetime, timezone
+from scapy.all import get_if_list, sniff, IP, IPv6, TCP, UDP
+
+# Network protocol mapping
+PROTOCOLS = {
+    1: "ICMP",
+    6: "TCP",
+    17: "UDP",
+    58: "ICMPv6"
+}
+
+# Capture safety limits
+MAX_PACKET_COUNT = 1000
+MAX_CAPTURE_TIMEOUT = 300
+
+# Retrieve available network interfaces
+def list_interfaces():
+    interfaces = get_if_list()
+    return interfaces
+
+# Capture packets from a network interface
+def capture_packets(interface, count=10, timeout=15):
+    packets = sniff(
+        iface=interface,
+        count=count,
+        timeout=timeout,
+        chainCC=True
+    )
+    return packets
+
+# Extract metadata from IPv4 and IPv6 packets
+def extract_metadata(packet):
+
+    # Identify the outer IP layer
+    ip_layer = None
+
+    for layer in packet.layers():
+        if layer in (IP, IPv6):
+            ip_layer = packet[layer]
+            break
+
+    if ip_layer is None:
+        return None
+
+    # Identify IP version and protocol
+    if isinstance(ip_layer, IP):
+        ip_version = 4
+        protocol_number = ip_layer.proto
+    else:
+        ip_version = 6
+        protocol_number = ip_layer.nh
+
+    # Convert capture timestamp to UTC
+    timestamp = datetime.fromtimestamp(
+        float(packet.time),
+        tz=timezone.utc
+    ).isoformat()
+
+    src_ip = ip_layer.src
+    dst_ip = ip_layer.dst
+    protocol = PROTOCOLS.get(protocol_number, "OTHER")
+    packet_size = len(packet)
+
+    # Default transport layer values
+    src_port = None
+    dst_port = None
+    tcp_flags = None
+
+    # Inspect the immediate transport layer
+    transport = ip_layer.payload
+
+    if ip_version == 4 and ip_layer.frag != 0:
+        transport = None
+
+    if protocol_number == 6 and isinstance(transport, TCP):
+        src_port = transport.sport
+        dst_port = transport.dport
+        tcp_flags = str(transport.flags)
+    
+    elif protocol_number == 17 and isinstance(transport, UDP):
+        src_port = transport.sport
+        dst_port = transport.dport
+    
+    return{
+        "timestamp": timestamp,
+        "ip_version": ip_version,
+        "src_ip": src_ip,
+        "dst_ip": dst_ip,
+        "src_port": src_port,
+        "dst_port": dst_port,
+        "protocol_number": protocol_number,
+        "protocol": protocol,
+        "packet_size": packet_size,
+        "tcp_flags": tcp_flags
+    } 
+
+# Display packet metadata in a readable format
+def display_metadata(metadata):
+    src_ip = metadata["src_ip"]
+    dst_ip = metadata["dst_ip"]
+    src_port = metadata["src_port"]
+    dst_port = metadata["dst_port"]
+    tcp_flags = metadata["tcp_flags"]
+
+    if metadata["ip_version"] == 6:
+        src_ip = f"[{src_ip}]"
+        dst_ip = f"[{dst_ip}]"
+
+    if src_port is None:
+        src_port = "N/A"
+
+    if dst_port is None:
+        dst_port = "N/A"
+
+    if tcp_flags is None:
+        tcp_flags = "N/A"
+    
+    print(
+        f"Time: {metadata['timestamp']} | "
+        f"IPv{metadata['ip_version']} | "
+        f"Source: {src_ip}:{src_port} | "
+        f"Destination: {dst_ip}:{dst_port} | "
+        f"Protocol: {metadata['protocol']} | "
+        f"Size: {metadata['packet_size']} bytes | "
+        f"Flags: {tcp_flags}"
+    )
+
+# Parse command-line arguments
+def parse_arguments():
+    parser = argparse.ArgumentParser(
+        prog="NetSentinel",
+        description="A lightweight network security monitoring tool."
+    )
+
+    parser.add_argument(
+        "--interface",
+        type=str,
+        default="lo",
+        help="Network interface to capture packets from."
+    )
+
+    parser.add_argument(
+        "--count",
+        type=int,
+        default=10,
+        help="Maximum number of packets to capture."
+    )
+
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        default=15,
+        help="Maximum capture duration in seconds."
+    )
+
+    args = parser.parse_args()
+
+    # Validate packet count
+    if not 1 <= args.count <= MAX_PACKET_COUNT:
+        parser.error(f"Packet count must be between 1 and {MAX_PACKET_COUNT}.")
+
+    # Validate capture timeout
+    if not 1 <= args.timeout <= MAX_CAPTURE_TIMEOUT:
+        parser.error(f"Timeout must be between 1 and {MAX_CAPTURE_TIMEOUT} seconds.")
+
+    # Validate network interface
+    if args.interface not in list_interfaces():
+        parser.error(f"Network interface '{args.interface}' does not exist.")
+
+    return args
+
+def main():
+    args = parse_arguments()
+
+    print("NetSentinel - Network Interfaces")
+
+    interfaces = list_interfaces()
+
+    for interface in interfaces:
+        print(interface)
+
+    print("\nCapture configuration:")
+    print(f"Interface: {args.interface}")
+    print(f"Packet limit: {args.count}")
+    print(f"Timeout: {args.timeout} seconds")
+
+    print("\nStarting packet capture...")
+
+    try:
+        packets = capture_packets(
+            interface=args.interface,
+            count=args.count,
+            timeout=args.timeout
+        )
+    except PermissionError:
+        print("Error: Insufficient permissions to capture packets.", file=sys.stderr)
+        sys.exit(1)
+
+    except KeyboardInterrupt:
+        print("\nCapture cancelled by user.", file=sys.stderr)
+        sys.exit(130)
+
+    except OSError as error:
+        print(f"Capture error: {error}", file=sys.stderr)
+        sys.exit(1)
+
+    print("Capture complete!")
+    print("Total packets captured:", len(packets))
+
+    print("\nCaptured Packet Details:")
+
+    for packet in packets:
+        metadata = extract_metadata(packet)
+
+        if metadata is not None:
+            display_metadata(metadata)
+
+# Application entry point
+if __name__ == "__main__":
+    main()

@@ -1,29 +1,20 @@
-# Virtual environment
+# Python environment and cache
 .venv/
-
-# Python cache
 __pycache__/
-*.py[cod]
-
-# Testing cache
+*.pyc
+*.egg-info/
 .pytest_cache/
 
-# Environment variables and secrets
+# Code coverage reports
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# Sensitive environment files
 .env
 .env.*
 
 # Network capture files
 *.pcap
 *.pcapng
-
-# Serialized machine learning models
-*.pkl
-*.joblib
-
-# Pyhotn packaging
-*.egg-info/
-build/
-dist/
-
-# Generated security reports
-reports/
