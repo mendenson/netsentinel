@@ -111,7 +111,7 @@ def test_ipv6_icmp_metadata():
 def test_non_ip_packet():
     packet = ARP(
         psrc="192.0.2.10",
-        pdst="192.0.2,20"
+        pdst="192.0.2.20"
     )
 
     metadata = extract_metadata(packet)
@@ -131,8 +131,8 @@ def test_timestamp_format():
 # Test non-initial IPv4 fragment handling
 def test_ipv4_fragment_metadata():
     packet = IP(
-        src="192.0.1.10",
-        dst="192.0.1.20",
+        src="192.0.2.10",
+        dst="192.0.2.20",
         proto=6,
         frag=1
     ) / Raw(load=b"fragment data")

@@ -14,7 +14,7 @@ PROTOCOLS = {
 
 # Capture safety limits
 MAX_PACKET_COUNT = 1000
-MAX_CAPTURE_TIEMOUT = 300
+MAX_CAPTURE_TIMEOUT = 300
 
 # Retrieve available network interfaces
 def list_interfaces():
@@ -31,7 +31,7 @@ def capture_packets(interface, count=10, timeout=15):
     )
     return packets
 
-# Extract metadata from an IPv4 packet
+# Extract metadata from IPv4 and IPv6 packets
 def extract_metadata(packet):
 
     # Identify the outer IP layer
@@ -132,7 +132,7 @@ def display_metadata(metadata):
 def parse_arguments():
     parser = argparse.ArgumentParser(
         prog="NetSentinel",
-        description="A lighweight network security monitoring tool."
+        description="A lightweight network security monitoring tool."
     )
 
     parser.add_argument(
@@ -163,8 +163,8 @@ def parse_arguments():
         parser.error(f"Packet count must be between 1 and {MAX_PACKET_COUNT}.")
 
     # Validate capture timeout
-    if not 1 <= args.timeout <= MAX_CAPTURE_TIEMOUT:
-        parser.error(f"Timeout must be between 1 and {MAX_CAPTURE_TIEMOUT} seconds.")
+    if not 1 <= args.timeout <= MAX_CAPTURE_TIMEOUT:
+        parser.error(f"Timeout must be between 1 and {MAX_CAPTURE_TIMEOUT} seconds.")
 
     # Validate network interface
     if args.interface not in list_interfaces():
