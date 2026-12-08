@@ -1,76 +1,350 @@
 # NetSentinel
 
-A modular Python-based network security monitoring and threat detection tool.
+A modular Python-based network traffic monitoring and security analysis toolkit.
 
-![Python](https://img.shields.io/badge/Python-3.12+-blue)
+![Python](https://img.shields.io/badge/Python-3.12%2B-blue)
 ![Platform](https://img.shields.io/badge/Platform-Linux-lightgrey)
-![Status](https://img.shields.io/badge/Status-In%20Development-orange)
 ![Version](https://img.shields.io/badge/Version-0.1.0-blue)
+![License](https://img.shields.io/badge/License-MIT-green)
+![Status](https://img.shields.io/badge/Status-In%20Development-orange)
 
 ## Overview
 
-NetSentinel is a defensive cybersecurity project designed to analyze network traffic, identity suspicious behavior, andd support security investigations.
+NetSentinel is a defensive cybersecurity project designed to provide a lightweight foundation for network traffic monitoring, structured packet analysis, and future threat detection capabilities.
 
-The project aims to provide a lightweight and accessible network monitoring solution while applying secure software devolopment practices.
+The project focuses on practical network visibility, modular software architecture, secure coding practices, and automated quality assurance.
 
-## Development Status
+The current implementation provides live packet capture and structured metadata extraction through a command-line interface.
 
-This project is currently under active development.
-The core monitoring features have not yet been implemented.
+## Current Features
 
-## Development Roadmap
+- Network interface discovery.
+- Configurable live packet capture.
+- IPv4 and basic IPv6 support.
+- TCP, UDP, ICMP, and ICMPv6 identification.
+- Source and destination IP extraction.
+- Source and destination port extraction.
+- TCP flag identification.
+- Packet size measurement.
+- UTC timestamps in ISO 8601 format.
+- Command-line argument validation.
+- Runtime exception handling.
+- Automated unit and integration tests.
+- Continuous integration using GitHub Actions.
 
-- [x] Initialize project repository
-- [x] Create project structure
-- [x] Configure Python virtual environment
-- [] Implement packet capture
-- [] Extrect packet metadata
-- [] Analyze network traffic
-- [] Implement rule-based threat detection
-- [] Support offline PCAP analysis
-- [] Implement ML-based anomaly detection
-- [] Perform security validation and testing
-- [] Publish stable release
+## Architecture
+
+```mermaid
+flowchart TD
+    A[Command-Line Interface] --> B[Input Validation]
+    B --> C[Packet Capture]
+    C --> D[Metadata Extraction]
+    D --> E[Structured Packet Data]
+    E --> F[Output Formatting]
+```
+
+The application follows a modular, function-based architecture that separates packet capture, metadata extraction, input validation, and output formatting.
 
 ## Technology Stack
 
-- Python 3.12+
-- Scapy
-- Git
-- Linux
+| Technology | Purpose |
+|---|---|
+| Python 3.12 | Core application development |
+| Scapy | Packet capture and packet processing |
+| argparse | Command-line interface |
+| pytest | Automated testing |
+| unittest.mock | Dependency simulation |
+| pytest-cov | Code coverage analysis |
+| Git | Version control |
+| GitHub Actions | Continuous integration |
 
-Additional technologies will be introduced as the project evolves.
+## Project Structure
 
-## Development Setup
+```text
+netsentinel/
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+├── src/
+│   └── netsentinel/
+│       ├── __init__.py
+│       └── capture.py
+├── tests/
+│   ├── test_capture.py
+│   ├── test_cli.py
+│   └── test_runtime.py
+├── .gitignore
+├── LICENSE
+├── README.md
+└── pyproject.toml
+```
 
-Python 3.12 or later is required.
+## Installation
+
+### Requirements
+
+- Linux operating system.
+- Python 3.12 or compatible newer version.
+- Git.
+- Appropriate privileges for live packet capture.
+
+### Setup
+
+Clone the repository:
+
+```bash
+git clone https://github.com/mendenson/netsentinel.git
+cd netsentinel
+```
+
+Create and activate a virtual environment:
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
+```
+
+Install the application:
+
+```bash
 python -m pip install -e .
 ```
 
-## Security and Ethical Use
+For development and testing, install the optional development dependencies:
 
-NetSentinel is intended for defensive cybersecurity, educational purposes, and authorized network monitoring.
+```bash
+python -m pip install -e ".[dev]"
+```
 
-Only use this tool on networks that you own or have explicit permission to monitor.
+## Usage
 
-## About the Project
+Display available command-line options:
 
-This project is part of a professional cybersecurity portfolio focused on network security, security automation, and threat detection.
+```bash
+python -m netsentinel.capture --help
+```
+
+Run a basic capture on the local loopback interface:
+
+```bash
+sudo .venv/bin/python -m netsentinel.capture
+```
+
+Run a capture with custom parameters:
+
+```bash
+sudo .venv/bin/python -m netsentinel.capture \
+    --interface lo \
+    --count 100 \
+    --timeout 15
+```
+
+Only run reviewed, trusted code with elevated privileges and capture traffic on systems and networks where you have explicit authorization.
+
+### Command-Line Arguments
+
+| Argument | Description | Default |
+|---|---|---|
+| `--interface` | Network interface | `lo` |
+| `--count` | Maximum number of packets | `10` |
+| `--timeout` | Maximum capture duration in seconds | `15` |
+| `--help` | Display the help menu | N/A |
+
+The current implementation accepts packet limits between 1 and 1,000 and capture durations between 1 and 300 seconds.
+
+## Example Output
+
+```text
+NetSentinel - Network Interfaces
+lo
+enp4s0f0
+wlp3s0
+
+Capture configuration:
+Interface: lo
+Packet limit: 10
+Timeout: 15 seconds
+
+Starting packet capture...
+Capture complete!
+Total packets captured: 10
+```
+
+Example packet metadata:
+
+```text
+Time: 2026-12-07T17:54:49.009868+00:00
+IPv6
+Source: [::1]:N/A
+Destination: [::1]:N/A
+Protocol: ICMPv6
+Size: 118 bytes
+Flags: N/A
+```
+
+Output is presented here across multiple lines for readability.
+
+## Packet Metadata Model
+
+Each supported packet is represented internally as a Python dictionary.
+
+| Field | Description |
+|---|---|
+| `timestamp` | Capture timestamp in UTC |
+| `ip_version` | IP protocol version |
+| `src_ip` | Source IP address |
+| `dst_ip` | Destination IP address |
+| `src_port` | Source transport port |
+| `dst_port` | Destination transport port |
+| `protocol_number` | IP protocol or immediate next-header identifier |
+| `protocol` | Human-readable protocol name |
+| `packet_size` | Size of the captured packet representation in bytes |
+| `tcp_flags` | TCP control flags |
+
+Unavailable transport fields are represented internally as `None` and displayed as `N/A`.
+
+## Testing and Quality Assurance
+
+Run the automated test suite:
+
+```bash
+python -m pytest -v
+```
+
+Run tests with statement and branch coverage:
+
+```bash
+python -m pytest -v \
+    --cov=netsentinel \
+    --cov-branch \
+    --cov-report=term-missing \
+    --cov-fail-under=90
+```
+
+### Validation Results
+
+Development baseline — December 8, 2026:
+
+| Metric | Result |
+|---|---|
+| Automated tests | 25 passed |
+| Test success rate | 100% |
+| Statement coverage | 99.05% |
+| Combined statement and branch coverage | 98.58% |
+| Minimum CI coverage threshold | 90% |
+| Root privileges required for automated tests | No |
+| GitHub Actions workflow | Passed |
+
+The test suite includes synthetic packets, command-line validation, boundary value testing, dependency mocking, exception handling, and simulated application execution.
+
+## Continuous Integration
+
+GitHub Actions automatically performs the following checks:
+
+1. Check out the repository.
+2. Configure Python.
+3. Install project dependencies.
+4. Execute the automated test suite.
+5. Measure code coverage.
+6. Enforce the minimum coverage threshold.
+
+The workflow runs on pushes and pull requests targeting the main branch.
+
+## Security Considerations
+
+- Command-line input is validated before capture.
+- Packet count and capture duration are bounded.
+- Expected runtime exceptions are handled explicitly.
+- Error messages are directed to standard error.
+- Packet payloads are not displayed or exported by the current implementation.
+- Capture privileges are required only for live packet collection.
+- CI workflow permissions are restricted to repository read access.
+- Automated tests use synthetic or simulated data without requiring live capture.
+
+NetSentinel is intended for authorized monitoring, educational laboratories, defensive cybersecurity research, and legitimate network troubleshooting.
+
+## Known Limitations
+
+- Currently developed and validated on Linux.
+- Packet results are processed after the capture completes.
+- IPv6 extension headers are not fully processed.
+- Fragmented IP packets are not reassembled.
+- Loopback captures may contain duplicate packet observations.
+- Non-IP packets are not currently analyzed.
+- Live packet capture may require elevated privileges.
+- Automated threat detection and anomaly detection are not yet implemented.
+- High code coverage does not guarantee the absence of security vulnerabilities.
+
+## Development Roadmap
+
+### Phase 1 — Packet Capture Foundation
+
+- [x] Repository initialization
+- [x] Network interface discovery
+- [x] Live packet capture
+- [x] Structured metadata extraction
+- [x] IPv4 and basic IPv6 support
+- [x] Command-line interface
+- [x] Secure input validation
+- [x] Runtime exception handling
+- [x] Automated testing
+- [x] Code coverage analysis
+- [x] Continuous integration
+
+### Phase 2 — Traffic Analysis
+
+- [ ] Protocol distribution
+- [ ] Source and destination statistics
+- [ ] Traffic volume analysis
+- [ ] Network flow aggregation
+- [ ] Time-window analysis
+
+### Phase 3 — Threat Detection
+
+- [ ] Rule-based detection
+- [ ] Connection pattern analysis
+- [ ] Suspicious traffic identification
+- [ ] Configurable detection thresholds
+- [ ] Security alert generation
+
+### Phase 4 — Reporting and Offline Analysis
+
+- [ ] CSV and JSON export
+- [ ] Offline PCAP analysis
+- [ ] Security investigation reports
+- [ ] Structured logging
+
+### Phase 5 — Advanced Analysis
+
+- [ ] Behavioral baselines
+- [ ] Anomaly detection
+- [ ] Machine learning evaluation
+- [ ] False-positive analysis
+
+## Educational Objectives
+
+NetSentinel is an independently developed cybersecurity portfolio project focused on practical skills in:
+
+- Network security and packet analysis.
+- Python software development.
+- Defensive cybersecurity engineering.
+- Secure coding.
+- Software testing and quality assurance.
+- Git and collaborative development workflows.
+- Continuous integration and DevSecOps practices.
 
 ## Author
 
-Developed by Mendenson Mota.
+**Mendenson Mota**
 
-Cybersecurity Solutions Student | Bow Valley College | Canada
+Cybersecurity Solutions student at Bow Valley College, Calgary, Alberta, Canada.
+
+GitHub: [mendenson](https://github.com/mendenson)
 
 ## License
 
-The original source code of this project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
 
-Third-party dependencies are subject to their own licenses.
+## Disclaimer
 
-![License](https://img.shields.io/badge/license-MIT-green)
+This software is provided for educational and authorized defensive security purposes. Users are responsible for ensuring that their use complies with applicable laws, organizational policies, and network monitoring permissions.
