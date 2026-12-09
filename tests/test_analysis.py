@@ -6,7 +6,8 @@ from netsentinel.analysis import (
     packet_size_statistics,
     traffic_volume_by,
     build_flow_key,
-    aggregate_flows
+    aggregate_flows,
+    aggregate_time_windows
 )
 
 def test_count_protocols():
@@ -287,4 +288,111 @@ def test_aggregate_ipv6_portless_flow():
 
 def test_aggregate_flows_empty():
     assert aggregate_flows([]) == {}
+
+
+def test_aggregate_time_windows():
+    packets = [
+        {
+            "timestamp": "2026-12-09T15:00:00+00:00",
+            "packet_size": 100
+        },
+        {
+            "timestamp": "2026-12-09T15:00:04.999999+00:00",
+            "packet_size": 200
+        },
+        {
+            "timestamp": "2026-12-09T15:00:05+00:00",
+            "packet_size": 300
+        },
+        {
+            "timestamp": "2026-12-09T15:00:09+00:00",
+            "packet_size": 400
+        },
+        {
+            "timestamp": "2026-12-09T15:00:10+00:00",
+            "packet_size": 500
+        }
+    ]
+
+    assert aggregate_time_windows(packets) == {
+        0: {"packet_count": 2, "total_bytes": 300},
+        5: {"packet_count": 2, "total_bytes": 700},
+        10: {"packet_count": 1, "total_bytes": 500}
+    }
+
+def test_aggregate_time_windows_unordered():
+    packets = [
+        {
+            "timestamp": "2026-12-09T15:00:12+00:00",
+            "packet_size": 500
+        },
+        {
+            "timestamp": "2026-12-09T15:00:00+00:00",
+            "packet_size": 100
+        }
+    ]
+
+    result = aggregate_time_windows(packets)
+
+    assert result == {
+        0: {"packet_count": 1, "total_bytes": 100},
+        10: {"packet_count": 1, "total_bytes": 500}
+    }
+
+    assert list(result) == [0, 10]
+
+def test_aggregate_time_windows_empty():
+    assert aggregate_time_windows([]) == {}
+
+@pytest.mark.parametrize(
+    "window_seconds",
+    [0, -5, 2.5, True]
+)
+def test_invalid_window_size(window_seconds):
+    with pytest.raises(
+        ValueError,
+        match="Window size must be a positive integer"
+    ):
+        aggregate_time_windows([], window_seconds)
+
+def test_timestamp_without_timezone():
+    packets = [
+        {
+            "timestamp": "2026-12-09T15:00:00",
+            "packet_size": 100
+        }
+    ]
+
+    with pytest.raises(
+        ValueError,
+        match="Packet timestamps must include a timezone"
+    ):
+        aggregate_time_windows(packets)
+
+def test_invalid_timestamp():
+    packets = [
+        {
+            "timestamp": "invalid-timestamp",
+            "packet_size": 100
+        }
+    ]
+
+    with pytest.raises(ValueError):
+        aggregate_time_windows(packets)
+
+def test_time_windows_timezone_offsets():
+    packets = [
+        {
+            "timestamp": "2026-12-09T15:00:00+00:00",
+            "packet_size": 100
+        },
+        {
+            "timestamp": "2026-12-09T08:00:02-07:00",
+            "packet_size": 200
+        }
+    ]
+
+    assert aggregate_time_windows(packets) == {
+        0: {"packet_count": 2, "total_bytes": 300}
+    }
 

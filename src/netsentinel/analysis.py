@@ -1,5 +1,6 @@
 """Network traffic analysis and statistical aggregation."""
 from collections import Counter
+from datetime import datetime, timedelta
 
 FlowKey = tuple[str, str, int | None, int | None, int]
 
@@ -99,3 +100,46 @@ def aggregate_flows(
         flows[flow_key]["total_bytes"] += packet["packet_size"]
 
     return flows
+
+
+def aggregate_time_windows(
+    packets: list[dict],
+    window_seconds: int = 5
+) -> dict[int, dict[str, int]]:
+    """Aggregate packet observations into fixed time windows."""
+
+    if type(window_seconds) is not int or window_seconds <= 0:
+        raise ValueError("Window size must be a positive integer.")
+
+    if not packets:
+        return {}
+
+    timestamps = [
+        datetime.fromisoformat(packet["timestamp"])
+        for packet in packets
+    ]
+
+    if any(ts.utcoffset() is None for ts in timestamps):
+        raise ValueError("Packet timestamps must include a timezone.")
+
+    start_time = min(timestamps)
+    window_duration = timedelta(seconds=window_seconds)
+
+    windows = {}
+
+    for packet, timestamp in zip(packets, timestamps):
+        elapsed = timestamp - start_time
+
+        window_index = elapsed // window_duration
+        window_start = window_index * window_seconds
+
+        if window_start not in windows:
+            windows[window_start] = {
+                "packet_count": 0,
+                "total_bytes": 0
+            }
+
+        windows[window_start]["packet_count"] += 1
+        windows[window_start]["total_bytes"] += packet["packet_size"]
+
+    return dict(sorted(windows.items()))
