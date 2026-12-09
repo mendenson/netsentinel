@@ -1,6 +1,8 @@
 """Network traffic analysis and statistical aggregation."""
 from collections import Counter
 
+FlowKey = tuple[str, str, int | None, int | None, int]
+
 def count_protocols(packets: list[dict]) -> dict[str, int]:
     """Count packet observations by network protocol."""
     protocol_counts = {}
@@ -63,3 +65,37 @@ def traffic_volume_by(
         byte_counts[packet[field]] += packet["packet_size"]
 
     return dict(byte_counts)
+
+
+def build_flow_key(packet: dict) -> FlowKey:
+    """Build a directional flow key from packet metadata."""
+
+    return (
+        packet["src_ip"],
+        packet["dst_ip"],
+        packet["src_port"],
+        packet["dst_port"],
+        packet["protocol_number"]
+    )
+
+
+def aggregate_flows(
+    packets: list[dict]
+) -> dict[FlowKey, dict[str, int]]:
+    """Aggregate packet counts and captured bytes by directional flow."""
+
+    flows = {}
+
+    for packet in packets:
+        flow_key = build_flow_key(packet)
+
+        if flow_key not in flows:
+            flows[flow_key] = {
+                "packet_count": 0,
+                "total_bytes": 0
+            }
+
+        flows[flow_key]["packet_count"] += 1
+        flows[flow_key]["total_bytes"] += packet["packet_size"]
+
+    return flows

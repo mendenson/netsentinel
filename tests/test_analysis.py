@@ -4,7 +4,9 @@ from netsentinel.analysis import (
     count_endpoints,
     top_endpoints,
     packet_size_statistics,
-    traffic_volume_by
+    traffic_volume_by,
+    build_flow_key,
+    aggregate_flows
 )
 
 def test_count_protocols():
@@ -174,3 +176,115 @@ def test_traffic_volume_by_invalid_field():
         match="Unsupported traffic aggregation field"
     ):
         traffic_volume_by([], "password")
+
+
+def make_flow_packet(**overrides):
+    """Create synthetic packet metadata for flow tests."""
+
+    packet = {
+        "src_ip": "192.0.2.10",
+        "dst_ip": "192.0.2.100",
+        "src_port": 49152,
+        "dst_port": 443,
+        "protocol_number": 6,
+        "packet_size": 100
+    }
+
+    packet.update(overrides)
+
+    return packet
+
+def test_build_flow_key():
+    packet = make_flow_packet()
+
+    assert build_flow_key(packet) == (
+        "192.0.2.10",
+        "192.0.2.100",
+        49152,
+        443,
+        6
+    )
+
+def test_aggregate_same_flow():
+    packets = [
+        make_flow_packet(packet_size=100),
+        make_flow_packet(packet_size=1200),
+        make_flow_packet(packet_size=500)
+    ]
+
+    result = aggregate_flows(packets)
+
+    assert len(result) == 1
+
+    assert result[build_flow_key(packets[0])] == {
+        "packet_count": 3,
+        "total_bytes": 1800
+    }
+
+def test_aggregate_reverse_flow():
+    packets = [
+        make_flow_packet(),
+        make_flow_packet(
+            src_ip="192.0.2.100",
+            dst_ip="192.0.2.10",
+            src_port=443,
+            dst_port=49152,
+            packet_size=800
+        )
+    ]
+
+    result = aggregate_flows(packets)
+
+    assert len(result) == 2
+
+    assert result[build_flow_key(packets[0])] == {
+        "packet_count": 1,
+        "total_bytes": 100
+    }
+
+    assert result[build_flow_key(packets[1])] == {
+        "packet_count": 1,
+        "total_bytes": 800
+    }
+
+def test_aggregate_distinct_flows():
+    packets = [
+        make_flow_packet(),
+        make_flow_packet(src_port=49153),
+        make_flow_packet(dst_port=80),
+        make_flow_packet(protocol_number=17)
+    ]
+
+    result = aggregate_flows(packets)
+
+    assert len(result) == 4
+
+    assert all(
+        statistics["packet_count"] == 1
+        for statistics in result.values()
+    )
+
+def test_aggregate_ipv6_portless_flow():
+    packets = [
+        make_flow_packet(
+            src_ip="2001:db8::1",
+            dst_ip="2001:db8::2",
+            src_port=None,
+            dst_port=None,
+            protocol_number=58,
+            packet_size=64
+        )
+    ]
+
+    result = aggregate_flows(packets)
+
+    assert result == {
+        ("2001:db8::1", "2001:db8::2", None, None, 58): {
+            "packet_count": 1,
+            "total_bytes": 64
+        }
+    }
+
+def test_aggregate_flows_empty():
+    assert aggregate_flows([]) == {}
+
