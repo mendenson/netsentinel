@@ -3,6 +3,7 @@ import sys
 
 from datetime import datetime, timezone
 from scapy.all import get_if_list, sniff, IP, IPv6, TCP, UDP
+from netsentinel.reporting import generate_analysis_report
 
 # Network protocol mapping
 PROTOCOLS = {
@@ -156,6 +157,12 @@ def parse_arguments():
         help="Maximum capture duration in seconds."
     )
 
+    parser.add_argument(
+        "--analyze",
+        action="store_true",
+        help="Generate a consolidated traffic analysis report."
+    )
+
     args = parser.parse_args()
 
     # Validate packet count
@@ -210,13 +217,27 @@ def main():
     print("Capture complete!")
     print("Total packets captured:", len(packets))
 
-    print("\nCaptured Packet Details:")
+    metadata_records = []
 
     for packet in packets:
         metadata = extract_metadata(packet)
 
         if metadata is not None:
+            metadata_records.append(metadata)
+
+    if args.analyze:
+        skipped = len(packets) - len(metadata_records)
+
+        print(f"Non-IP packets skipped: {skipped}")
+        print()
+        print(generate_analysis_report(metadata_records))
+
+    else:
+        print("\nCaptured Packet Details:")
+
+        for metadata in metadata_records:
             display_metadata(metadata)
+
 
 # Application entry point
 if __name__ == "__main__":

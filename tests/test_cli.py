@@ -27,6 +27,7 @@ def test_valid_arguments(monkeypatch):
     assert args.interface == "lo"
     assert args.count == 50
     assert args.timeout == 30
+    assert args.analyze is False
 
 # Test rejection of invalid command-line arguments
 @pytest.mark.parametrize(
@@ -86,3 +87,20 @@ def test_valid_boundaries(monkeypatch, count, timeout):
 
     assert args.count == count
     assert args.timeout == timeout
+
+def test_analyze_argument(monkeypatch):
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["netsentinel", "--interface", "lo", "--analyze"]
+    )
+
+    monkeypatch.setattr(
+        capture,
+        "list_interfaces",
+        lambda: ["lo"]
+    )
+
+    args = capture.parse_arguments()
+
+    assert args.analyze is True
