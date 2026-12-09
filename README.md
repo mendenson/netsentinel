@@ -349,6 +349,33 @@ For detailed findings, remediation actions, and residual risks, see the
 - [ ] Machine learning evaluation
 - [ ] False-positive analysis
 
+## Performance Benchmark
+
+NetSentinel's traffic analysis and reporting engine
+was evaluated using deterministic synthetic datasets.
+
+| Records | Median Time | Throughput | Peak Traced Memory |
+| ---: | ---: | ---: | ---: |
+| 100 | 0.292 ms | 342,908 records/s | 0.020 MiB |
+| 1,000 | 2.626 ms | 380,736 records/s | 0.289 MiB |
+| 10,000 | 24.245 ms | 412,450 records/s | 0.786 MiB |
+
+Benchmark environment: Intel Core i7-6700K,
+Linux x86_64, Python 3.12.3.
+
+Results represent synthetic metadata processing
+and report generation, not live network capture
+throughput or total process memory.
+
+For detailed methodology, results, and limitations,
+see the [Performance Benchmark Report](docs/performance-benchmark.md).
+
+### Run the Benchmark
+
+```bash
+python benchmarks/benchmark_analysis.py
+```
+
 ## Educational Objectives
 
 NetSentinel is an independently developed cybersecurity portfolio project focused on practical skills in:
