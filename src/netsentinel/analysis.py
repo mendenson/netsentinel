@@ -31,3 +31,35 @@ def top_endpoints(
 ) -> list[tuple[str, int]]:
     """Return the most active endpoints by packet count."""
     return Counter(counts).most_common(limit)
+
+def packet_size_statistics(
+        packets: list[dict]
+) -> dict[str, int | float | None]:
+    """Calculate agregate packet size statistics"""
+
+    sizes = [packet["packet_size"] for packet in packets]
+
+    return {
+        "total_bytes": sum(sizes),
+        "average_size": sum(sizes) / len(sizes) if sizes else None,
+        "min_size": min(sizes) if sizes else None,
+        "max_size": max(sizes) if sizes else None
+    }
+
+def traffic_volume_by(
+        packets: list[dict],
+        field: str
+) -> dict[str, int]:
+    """Agregate captured bytes a supported metadata field."""
+
+    allowed_fields = {"protocol", "src_ip", "dst_ip"}
+
+    if field not in allowed_fields:
+        raise ValueError("Unsupported traffic aggregation field.")
+
+    byte_counts = Counter()
+
+    for packet in packets:
+        byte_counts[packet[field]] += packet["packet_size"]
+
+    return dict(byte_counts)

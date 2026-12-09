@@ -1,8 +1,10 @@
-from netsentinel.analysis import count_protocols
+import pytest
 from netsentinel.analysis import (
     count_protocols,
     count_endpoints,
-    top_endpoints
+    top_endpoints,
+    packet_size_statistics,
+    traffic_volume_by
 )
 
 def test_count_protocols():
@@ -96,3 +98,79 @@ def test_top_endpoints_default_limit():
 
     assert len(result) == 5
     assert ("192.0.2.60", 10) not in result
+
+def test_packet_size_statistics():
+    packets = [
+        {"packet_size": 100},
+        {"packet_size": 1200},
+        {"packet_size": 100},
+        {"packet_size": 200}
+    ]
+
+    assert packet_size_statistics(packets) == {
+        "total_bytes": 1600,
+        "average_size": 400.0,
+        "min_size": 100,
+        "max_size": 1200
+    }
+
+def test_packet_size_statistics_empty():
+    assert packet_size_statistics([]) == {
+        "total_bytes": 0,
+        "average_size": None,
+        "min_size": None,
+        "max_size": None
+    }
+
+def test_packet_size_statistics_single():
+    packets = [{"packet_size": 500}]
+
+    assert packet_size_statistics(packets) == {
+        "total_bytes": 500,
+        "average_size": 500.0,
+        "min_size": 500,
+        "max_size": 500
+    }
+
+
+@pytest.mark.parametrize(
+    "field, expected",
+    [
+        ("protocol", {"TCP": 1200, "UDP": 300}),
+        ("src_ip", {"192.0.2.10": 300, "192.0.2.20": 1200}),
+        ("dst_ip", {"192.0.2.100": 1500})
+    ]
+)
+def test_traffic_volume_by(field, expected):
+    packets = [
+        {
+            "protocol": "UDP",
+            "src_ip": "192.0.2.10",
+            "dst_ip": "192.0.2.100",
+            "packet_size": 100
+        },
+        {
+            "protocol": "TCP",
+            "src_ip": "192.0.2.20",
+            "dst_ip": "192.0.2.100",
+            "packet_size": 1200
+        },
+        {
+            "protocol": "UDP",
+            "src_ip": "192.0.2.10",
+            "dst_ip": "192.0.2.100",
+            "packet_size": 200
+        }
+    ]
+
+    assert traffic_volume_by(packets, field) == expected
+
+def test_traffic_volume_by_empty():
+    assert traffic_volume_by([], "protocol") == {}
+
+def test_traffic_volume_by_invalid_field():
+    with pytest.raises(
+        ValueError,
+        match="Unsupported traffic aggregation field"
+    ):
+        traffic_volume_by([], "password")
