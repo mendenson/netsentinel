@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "netsentinel"
-version = "0.1.0"
+version = "0.2.0"
 description = "A modular network traffic monitoring and security analysis toolkit."
 readme = "README.md"
 requires-python = ">=3.12"

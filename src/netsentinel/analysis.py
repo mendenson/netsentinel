@@ -38,7 +38,7 @@ def top_endpoints(
 def packet_size_statistics(
         packets: list[dict]
 ) -> dict[str, int | float | None]:
-    """Calculate aggregate packet size statistics"""
+    """Aggregate captured bytes by a supported metadata field."""
 
     sizes = [packet["packet_size"] for packet in packets]
 

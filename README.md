@@ -7,17 +7,20 @@ A modular Python-based network traffic monitoring and security analysis toolkit.
 [![Release](https://img.shields.io/badge/Release-v0.1.0-blue)](https://github.com/mendenson/netsentinel/releases/tag/v0.1.0)
 ![License](https://img.shields.io/badge/License-MIT-green)
 [![NetSentinel CI](https://github.com/mendenson/netsentinel/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mendenson/netsentinel/actions/workflows/ci.yml)
-![Coverage](https://img.shields.io/badge/v0.1.0%20Coverage-98.58%25-brightgreen)
-![Tests](https://img.shields.io/badge/v0.1.0%20Tests-25%20passed-brightgreen)
+![Version](https://img.shields.io/badge/Version-0.2.0-blue)
+![Coverage](https://img.shields.io/badge/v0.2.0%20Coverage-99.32%25-brightgreen)
+![Tests](https://img.shields.io/badge/v0.2.0%20Tests-98%20passed-brightgreen)
 ![Status](https://img.shields.io/badge/Status-In%20Development-orange)
 
 ## Overview
 
-NetSentinel is a defensive cybersecurity project designed to provide a lightweight foundation for network traffic monitoring, structured packet analysis, and future threat detection capabilities.
+NetSentinel is a modular defensive cybersecurity toolkit designed to provide network traffic visibility, structured packet analysis, and a foundation for future threat detection capabilities.
 
-The project focuses on practical network visibility, modular software architecture, secure coding practices, and automated quality assurance.
+Version 0.2.0 introduces a traffic analysis engine capable of aggregating protocol distribution, endpoint activity, traffic volume, directional network flows, and time-based communication patterns.
 
-The current implementation provides live packet capture and structured metadata extraction through a command-line interface.
+The project emphasizes secure software development, data minimization, statistical integrity, resource protection, automated testing, and continuous security verification.
+
+NetSentinel is designed for authorized network monitoring, cybersecurity laboratories, network troubleshooting, and foundational SOC analysis workflows.
 
 ## Current Features
 
@@ -34,6 +37,29 @@ The current implementation provides live packet capture and structured metadata 
 - Runtime exception handling.
 - Automated unit and integration tests.
 - Continuous integration using GitHub Actions.
+
+### Traffic Analysis
+
+- Protocol distribution analysis.
+- Source and destination endpoint statistics.
+- Top talker identification.
+- Packet size statistics.
+- Traffic volume aggregation.
+- Directional network flow aggregation.
+- Fixed time-window traffic analysis.
+- Consolidated terminal reports.
+
+### Security and Privacy
+
+- Callback-based metadata extraction.
+- Raw packet retention minimization.
+- Centralized capture resource limits.
+- Metadata field allowlist validation.
+- Sensitive payload exclusion.
+- End-to-end privacy regression testing.
+- Automated dependency vulnerability auditing.
+- Static application security testing (SAST).
+- Git history secret scanning.
 
 ## Architecture
 
@@ -68,13 +94,27 @@ netsentinel/
 ├── .github/
 │   └── workflows/
 │       └── ci.yml
+├── benchmarks/
+│   └── benchmark_analysis.py
+├── docs/
+│   ├── security-assessment.md
+│   ├── security-assessment-v0.2.0.md
+│   └── performance-benchmark.md
 ├── src/
 │   └── netsentinel/
 │       ├── __init__.py
-│       └── capture.py
+│       ├── capture.py
+│       ├── analysis.py
+│       └── reporting.py
 ├── tests/
+│   ├── test_analysis.py
 │   ├── test_capture.py
 │   ├── test_cli.py
+│   ├── test_edge_cases.py
+│   ├── test_integrity.py
+│   ├── test_privacy.py
+│   ├── test_reporting.py
+│   ├── test_resource_protection.py
 │   └── test_runtime.py
 ├── .gitignore
 ├── LICENSE
@@ -83,6 +123,9 @@ netsentinel/
 ```
 
 ## Installation
+```bash
+python -m pip install -e ".[dev,security]"
+```
 
 ### Requirements
 
@@ -119,6 +162,8 @@ For development and testing, install the optional development dependencies:
 python -m pip install -e ".[dev]"
 ```
 
+
+
 ## Usage
 
 Display available command-line options:
@@ -142,6 +187,22 @@ sudo .venv/bin/python -m netsentinel.capture \
     --timeout 15
 ```
 
+### Traffic Analysis Mode
+
+Generate a consolidated traffic analysis report:
+
+```bash
+sudo .venv/bin/python -m netsentinel.capture \
+    --interface lo \
+    --count 1000 \
+    --timeout 30 \
+    --analyze
+```
+
+The analysis report includes protocol distribution, endpoint
+statistics, traffic volume, directional network flows,
+and time-window aggregation.
+
 Only run reviewed, trusted code with elevated privileges and capture traffic on systems and networks where you have explicit authorization.
 
 ### Command-Line Arguments
@@ -152,6 +213,7 @@ Only run reviewed, trusted code with elevated privileges and capture traffic on 
 | `--count` | Maximum number of packets | `10` |
 | `--timeout` | Maximum capture duration in seconds | `15` |
 | `--help` | Display the help menu | N/A |
+| `--analyze` | Generate consolidated traffic analysis report | `False` |
 
 The current implementation accepts packet limits between 1 and 1,000 and capture durations between 1 and 300 seconds.
 
@@ -226,17 +288,18 @@ python -m pytest -v \
 
 ### Validation Results
 
-Development baseline — December 8, 2026:
+Development baseline — December 10, 2026.
 
 | Metric | Result |
 |---|---|
-| Automated tests | 25 passed |
+| Automated tests | 98 passed |
 | Test success rate | 100% |
-| Statement coverage | 99.05% |
-| Combined statement and branch coverage | 98.58% |
+| Statement coverage | 99.55% |
+| Combined statement and branch coverage | 99.32% |
 | Minimum CI coverage threshold | 90% |
 | Root privileges required for automated tests | No |
 | GitHub Actions workflow | Passed |
+| Bandit findings | 0 |
 
 The test suite includes synthetic packets, command-line validation, boundary value testing, dependency mocking, exception handling, and simulated application execution.
 
@@ -244,12 +307,16 @@ The test suite includes synthetic packets, command-line validation, boundary val
 
 GitHub Actions automatically performs the following checks:
 
-1. Check out the repository.
-2. Configure Python.
-3. Install project dependencies.
-4. Execute the automated test suite.
-5. Measure code coverage.
-6. Enforce the minimum coverage threshold.
+1. Repository checkout.
+2. Python environment configuration.
+3. Dependency installation.
+4. Automated regression testing.
+5. Statement and branch coverage analysis.
+6. Minimum coverage threshold enforcement.
+7. Dependency consistency verification.
+8. Dependency vulnerability auditing using pip-audit.
+9. Static application security testing using Bandit.
+10. Git history secret scanning using Gitleaks.
 
 The workflow runs on pushes and pull requests targeting the main branch.
 
@@ -288,13 +355,17 @@ Assessment date: December 8, 2026.
 These results reflect the documented assessment scope and do not guarantee
 the absence of vulnerabilities.
 
-For detailed findings, remediation actions, and residual risks, see the
-[Security Assessment Report](docs/security-assessment.md).
+### Security Assessment Reports
+
+- [Version 0.1.0 — Security Assessment](docs/security-assessment.md)
+- [Version 0.2.0 — Security and Privacy Assessment](docs/security-assessment-v0.2.0.md)
+
+Security assessment results reflect the documented test scope
+and do not guarantee the absence of vulnerabilities.
 
 ## Known Limitations
 
 - Currently developed and validated on Linux.
-- Packet results are processed after the capture completes.
 - IPv6 extension headers are not fully processed.
 - Fragmented IP packets are not reassembled.
 - Loopback captures may contain duplicate packet observations.
@@ -302,6 +373,15 @@ For detailed findings, remediation actions, and residual risks, see the
 - Live packet capture may require elevated privileges.
 - Automated threat detection and anomaly detection are not yet implemented.
 - High code coverage does not guarantee the absence of security vulnerabilities.
+- Raw packets are temporarily processed in memory.
+- Metadata may contain sensitive network information.
+- Operating system-level privilege separation is not implemented.
+- Traffic statistics represent captured observations rather than
+  guaranteed unique network transmissions.
+- Live capture throughput and packet loss have not been benchmarked.
+- Full dependency locking and immutable CI references are planned
+  future improvements.
+- Consolidated reports are generated after capture completion.
 
 ## Development Roadmap
 
@@ -321,11 +401,21 @@ For detailed findings, remediation actions, and residual risks, see the
 
 ### Phase 2 — Traffic Analysis
 
-- [ ] Protocol distribution
-- [ ] Source and destination statistics
-- [ ] Traffic volume analysis
-- [ ] Network flow aggregation
-- [ ] Time-window analysis
+- [x] Protocol distribution
+- [x] Source and destination statistics
+- [x] Top talker analysis
+- [x] Traffic volume analysis
+- [x] Packet size statistics
+- [x] Directional network flow aggregation
+- [x] Time-window analysis
+- [x] Consolidated CLI reporting
+- [x] Statistical integrity validation
+- [x] Edge case validation
+- [x] Performance benchmarking
+- [x] Data minimization
+- [x] Resource protection
+- [x] Privacy regression testing
+- [x] Security assessment
 
 ### Phase 3 — Threat Detection
 
