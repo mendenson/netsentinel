@@ -4,7 +4,7 @@ A modular Python-based network traffic monitoring and security analysis toolkit.
 
 ![Python](https://img.shields.io/badge/Python-3.12%2B-blue)
 ![Platform](https://img.shields.io/badge/Platform-Linux-lightgrey)
-[![Release](https://img.shields.io/badge/Release-v0.1.0-blue)](https://github.com/mendenson/netsentinel/releases/tag/v0.1.0)
+[![Release](https://img.shields.io/github/v/release/mendenson/netsentinel?label=Release&color=blue)](https://github.com/mendenson/netsentinel/releases/latest)
 ![License](https://img.shields.io/badge/License-MIT-green)
 [![NetSentinel CI](https://github.com/mendenson/netsentinel/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mendenson/netsentinel/actions/workflows/ci.yml)
 ![Version](https://img.shields.io/badge/Version-0.2.0-blue)
@@ -67,12 +67,23 @@ NetSentinel is designed for authorized network monitoring, cybersecurity laborat
 flowchart TD
     A[Command-Line Interface] --> B[Input Validation]
     B --> C[Packet Capture]
-    C --> D[Metadata Extraction]
-    D --> E[Structured Packet Data]
-    E --> F[Output Formatting]
+    C --> D[Callback-Based Metadata Extraction]
+    D --> E[Structured Metadata Records]
+    E --> F{Analysis Mode?}
+    F -->|No| G[Packet Details]
+    F -->|Yes| H[Traffic Analysis Engine]
+    H --> I[Statistical Aggregation]
+    I --> J[Report Generation]
+    J --> K[Terminal Report]
 ```
 
-The application follows a modular, function-based architecture that separates packet capture, metadata extraction, input validation, and output formatting.
+NetSentinel follows a modular architecture that separates
+packet capture, metadata extraction, statistical analysis,
+and report generation.
+
+The architecture prioritizes data minimization,
+bounded resource consumption, maintainability,
+and independently testable components.
 
 ## Technology Stack
 
@@ -123,9 +134,6 @@ netsentinel/
 ```
 
 ## Installation
-```bash
-python -m pip install -e ".[dev,security]"
-```
 
 ### Requirements
 
@@ -159,7 +167,7 @@ python -m pip install -e .
 For development and testing, install the optional development dependencies:
 
 ```bash
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev,security]"
 ```
 
 
@@ -341,19 +349,25 @@ Git history secret scanning.
 
 ### Latest Local Security Assessment
 
-Assessment date: December 8, 2026.
+Assessment date: December 10, 2026.
 
 | Security Control | Result |
 |---|---|
-| Automated tests | 25 passed |
-| Statement coverage | 99.05% |
-| Combined code coverage | 98.58% |
-| Dependency vulnerabilities reported | 0 |
+| Release | v0.2.0 |
+| Automated tests | 98 passed |
+| Statement coverage | 99.55% |
+| Combined statement and branch coverage | 99.32% |
+| Dependency consistency | Passed |
+| Known vulnerabilities in audited dependencies | 0 reported |
 | Static security analysis findings | 0 |
-| Secrets detected in reviewed history | 0 |
+| Git history secret scanning | Passed |
+| Privacy regression testing | Passed |
+| Resource protection testing | Passed |
+| Post-merge regression testing | Passed |
+| Continuous integration | Passed |
 
-These results reflect the documented assessment scope and do not guarantee
-the absence of vulnerabilities.
+The final release validation achieved 99.32% combined
+statement and branch coverage.
 
 ### Security Assessment Reports
 
@@ -385,7 +399,7 @@ and do not guarantee the absence of vulnerabilities.
 
 ## Development Roadmap
 
-### Phase 1 — Packet Capture Foundation
+### Phase 1 — Packet Capture Foundation (v0.1.0 — Released)
 
 - [x] Repository initialization
 - [x] Network interface discovery
@@ -399,7 +413,7 @@ and do not guarantee the absence of vulnerabilities.
 - [x] Code coverage analysis
 - [x] Continuous integration
 
-### Phase 2 — Traffic Analysis
+### Phase 2 — Traffic Analysis (v0.2.0 — Released)
 
 - [x] Protocol distribution
 - [x] Source and destination statistics
@@ -417,7 +431,7 @@ and do not guarantee the absence of vulnerabilities.
 - [x] Privacy regression testing
 - [x] Security assessment
 
-### Phase 3 — Threat Detection
+### Phase 3 — Threat Detection (v0.3.0 — Next Milestone)
 
 - [ ] Rule-based detection
 - [ ] Connection pattern analysis
