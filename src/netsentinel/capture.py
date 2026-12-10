@@ -17,19 +17,33 @@ PROTOCOLS = {
 MAX_PACKET_COUNT = 1000
 MAX_CAPTURE_TIMEOUT = 300
 
+def validate_capture_limits(count: int, timeout: int) -> None:
+    """Validate capture limits before accessing network resources."""
+
+    if type(count) is not int or not 1 <= count <= MAX_PACKET_COUNT:
+        raise ValueError(
+            f"Packet count must be between 1 and {MAX_PACKET_COUNT}."
+        )
+
+    if type(timeout) is not int or not 1 <= timeout <= MAX_CAPTURE_TIMEOUT:
+        raise ValueError(
+            f"Timeout must be between 1 and {MAX_CAPTURE_TIMEOUT} seconds."
+        )
+
 # Retrieve available network interfaces
 def list_interfaces():
     interfaces = get_if_list()
     return interfaces
 
 # Capture packets from a network interface
-
 def capture_packets(
     interface: str,
     count: int = 10,
     timeout: int = 15
 ) -> tuple[int, list[dict]]:
     """Capture traffic while retaining only packet metadata."""
+
+    validate_capture_limits(count, timeout)
 
     metadata_records = []
     total_packets = 0
@@ -189,13 +203,12 @@ def parse_arguments():
 
     args = parser.parse_args()
 
-    # Validate packet count
-    if not 1 <= args.count <= MAX_PACKET_COUNT:
-        parser.error(f"Packet count must be between 1 and {MAX_PACKET_COUNT}.")
+    # Validate capture resource limits
+    try:
+        validate_capture_limits(args.count, args.timeout)
 
-    # Validate capture timeout
-    if not 1 <= args.timeout <= MAX_CAPTURE_TIMEOUT:
-        parser.error(f"Timeout must be between 1 and {MAX_CAPTURE_TIMEOUT} seconds.")
+    except ValueError as error:
+        parser.error(str(error))
 
     # Validate network interface
     if args.interface not in list_interfaces():
