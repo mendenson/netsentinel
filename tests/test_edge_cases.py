@@ -141,34 +141,6 @@ def test_duplicate_observations_are_preserved():
     assert statistics["packet_count"] == 3
     assert statistics["total_bytes"] == 120
 
-def test_duplicate_observations_are_preserved():
-    packet = IP(
-        src="192.0.2.10",
-        dst="192.0.2.20"
-    ) / TCP(
-        sport=49152,
-        dport=443
-    )
-
-    metadata = extract_metadata(packet)
-
-    records = [
-        metadata.copy()
-        for _ in range(3)
-    ]
-
-    assert count_protocols(records) == {"TCP": 3}
-
-    flows = aggregate_flows(records)
-
-    assert len(flows) == 1
-
-    statistics = next(iter(flows.values()))
-
-    assert statistics["packet_count"] == 3
-    assert statistics["total_bytes"] == 120
-
-
 def test_report_ranking_limits():
     records = []
 

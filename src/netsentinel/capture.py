@@ -23,14 +23,38 @@ def list_interfaces():
     return interfaces
 
 # Capture packets from a network interface
-def capture_packets(interface, count=10, timeout=15):
-    packets = sniff(
+
+def capture_packets(
+    interface: str,
+    count: int = 10,
+    timeout: int = 15
+) -> tuple[int, list[dict]]:
+    """Capture traffic while retaining only packet metadata."""
+
+    metadata_records = []
+    total_packets = 0
+
+    def process_packet(packet):
+        nonlocal total_packets
+
+        total_packets += 1
+
+        metadata = extract_metadata(packet)
+
+        if metadata is not None:
+            metadata_records.append(metadata)
+
+    sniff(
         iface=interface,
         count=count,
         timeout=timeout,
-        chainCC=True
+        chainCC=True,
+        store=False,
+        prn=process_packet
     )
-    return packets
+
+    return total_packets, metadata_records
+
 
 # Extract metadata from IPv4 and IPv6 packets
 def extract_metadata(packet):
@@ -197,7 +221,7 @@ def main():
     print("\nStarting packet capture...")
 
     try:
-        packets = capture_packets(
+        total_packets, metadata_records = capture_packets(
             interface=args.interface,
             count=args.count,
             timeout=args.timeout
@@ -215,18 +239,10 @@ def main():
         sys.exit(1)
 
     print("Capture complete!")
-    print("Total packets captured:", len(packets))
-
-    metadata_records = []
-
-    for packet in packets:
-        metadata = extract_metadata(packet)
-
-        if metadata is not None:
-            metadata_records.append(metadata)
+    print("Total packets captured:", total_packets)
 
     if args.analyze:
-        skipped = len(packets) - len(metadata_records)
+        skipped = total_packets - len(metadata_records)
 
         print(f"Non-IP packets skipped: {skipped}")
         print()
