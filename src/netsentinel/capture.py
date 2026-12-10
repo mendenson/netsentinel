@@ -3,6 +3,7 @@ import sys
 
 from datetime import datetime, timezone
 from scapy.all import get_if_list, sniff, IP, IPv6, TCP, UDP
+from netsentinel.reporting import generate_analysis_report
 
 # Network protocol mapping
 PROTOCOLS = {
@@ -16,20 +17,58 @@ PROTOCOLS = {
 MAX_PACKET_COUNT = 1000
 MAX_CAPTURE_TIMEOUT = 300
 
+def validate_capture_limits(count: int, timeout: int) -> None:
+    """Validate capture limits before accessing network resources."""
+
+    if type(count) is not int or not 1 <= count <= MAX_PACKET_COUNT:
+        raise ValueError(
+            f"Packet count must be between 1 and {MAX_PACKET_COUNT}."
+        )
+
+    if type(timeout) is not int or not 1 <= timeout <= MAX_CAPTURE_TIMEOUT:
+        raise ValueError(
+            f"Timeout must be between 1 and {MAX_CAPTURE_TIMEOUT} seconds."
+        )
+
 # Retrieve available network interfaces
 def list_interfaces():
     interfaces = get_if_list()
     return interfaces
 
 # Capture packets from a network interface
-def capture_packets(interface, count=10, timeout=15):
-    packets = sniff(
+def capture_packets(
+    interface: str,
+    count: int = 10,
+    timeout: int = 15
+) -> tuple[int, list[dict]]:
+    """Capture traffic while retaining only packet metadata."""
+
+    validate_capture_limits(count, timeout)
+
+    metadata_records = []
+    total_packets = 0
+
+    def process_packet(packet):
+        nonlocal total_packets
+
+        total_packets += 1
+
+        metadata = extract_metadata(packet)
+
+        if metadata is not None:
+            metadata_records.append(metadata)
+
+    sniff(
         iface=interface,
         count=count,
         timeout=timeout,
-        chainCC=True
+        chainCC=True,
+        store=False,
+        prn=process_packet
     )
-    return packets
+
+    return total_packets, metadata_records
+
 
 # Extract metadata from IPv4 and IPv6 packets
 def extract_metadata(packet):
@@ -156,15 +195,20 @@ def parse_arguments():
         help="Maximum capture duration in seconds."
     )
 
+    parser.add_argument(
+        "--analyze",
+        action="store_true",
+        help="Generate a consolidated traffic analysis report."
+    )
+
     args = parser.parse_args()
 
-    # Validate packet count
-    if not 1 <= args.count <= MAX_PACKET_COUNT:
-        parser.error(f"Packet count must be between 1 and {MAX_PACKET_COUNT}.")
+    # Validate capture resource limits
+    try:
+        validate_capture_limits(args.count, args.timeout)
 
-    # Validate capture timeout
-    if not 1 <= args.timeout <= MAX_CAPTURE_TIMEOUT:
-        parser.error(f"Timeout must be between 1 and {MAX_CAPTURE_TIMEOUT} seconds.")
+    except ValueError as error:
+        parser.error(str(error))
 
     # Validate network interface
     if args.interface not in list_interfaces():
@@ -190,7 +234,7 @@ def main():
     print("\nStarting packet capture...")
 
     try:
-        packets = capture_packets(
+        total_packets, metadata_records = capture_packets(
             interface=args.interface,
             count=args.count,
             timeout=args.timeout
@@ -208,15 +252,21 @@ def main():
         sys.exit(1)
 
     print("Capture complete!")
-    print("Total packets captured:", len(packets))
+    print("Total packets captured:", total_packets)
 
-    print("\nCaptured Packet Details:")
+    if args.analyze:
+        skipped = total_packets - len(metadata_records)
 
-    for packet in packets:
-        metadata = extract_metadata(packet)
+        print(f"Non-IP packets skipped: {skipped}")
+        print()
+        print(generate_analysis_report(metadata_records))
 
-        if metadata is not None:
+    else:
+        print("\nCaptured Packet Details:")
+
+        for metadata in metadata_records:
             display_metadata(metadata)
+
 
 # Application entry point
 if __name__ == "__main__":

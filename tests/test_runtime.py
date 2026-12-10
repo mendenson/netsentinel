@@ -1,32 +1,77 @@
 import sys
 import pytest
 
-from unittest.mock import Mock
+from unittest.mock import Mock, ANY
 from netsentinel import capture
-from scapy.all import IP, IPv6, TCP, UDP, ICMP, ARP
+from scapy.all import IP, IPv6, TCP, UDP, ICMP, ARP, Raw
 
-# Test packet capture configuration
-def test_capture_parameters(monkeypatch):
-    fake_packets = ["packet_1", "packet_2"]
+def mock_packet_source(monkeypatch, packets):
+    """Simulate Scapy delivering packets through a callback."""
 
-    mock_sniff = Mock(return_value=fake_packets)
+    def fake_sniff(**kwargs):
+        callback = kwargs["prn"]
+
+        for packet in packets:
+            callback(packet)
+
+        return []
+
+    mock_sniff = Mock(side_effect=fake_sniff)
 
     monkeypatch.setattr(
-        capture, "sniff", mock_sniff
+        capture,
+        "sniff",
+        mock_sniff
     )
 
-    packets = capture.capture_packets(
-        interface="lo", count=50, timeout=30
+    return mock_sniff
+
+# Test packet capture configuration
+
+def test_capture_parameters(monkeypatch):
+    ip_packet = (
+        IP(
+            src="192.0.2.10",
+            dst="192.0.2.20"
+        )
+        / TCP(sport=49152, dport=443)
+        / Raw(load=b"synthetic_private_content")
+    )
+
+    fake_packets = [
+        ip_packet,
+        ARP()
+    ]
+
+    mock_sniff = mock_packet_source(
+        monkeypatch,
+        fake_packets
+    )
+
+    total_packets, records = capture.capture_packets(
+        interface="lo",
+        count=50,
+        timeout=30
     )
 
     mock_sniff.assert_called_once_with(
         iface="lo",
         count=50,
         timeout=30,
-        chainCC=True
+        chainCC=True,
+        store=False,
+        prn=ANY
     )
 
-    assert packets == fake_packets
+    assert total_packets == 2
+    assert len(records) == 1
+
+    assert records[0] == capture.extract_metadata(ip_packet)
+
+    assert isinstance(records[0], dict)
+
+    assert "synthetic_private_content" not in str(records)
+
 
 # Test runtime exception handling
 @pytest.mark.parametrize(
@@ -129,22 +174,22 @@ def test_main_success(monkeypatch, capsys):
         ARP()
     ]
 
-    mock_capture = Mock(return_value=fake_packets)
-
-    monkeypatch.setattr(
-        capture,
-        "capture_packets",
-        mock_capture
+    mock_sniff = mock_packet_source(
+        monkeypatch,
+        fake_packets
     )
 
     capture.main()
 
     output = capsys.readouterr()
 
-    mock_capture.assert_called_once_with(
-        interface="lo",
+    mock_sniff.assert_called_once_with(
+        iface="lo",
         count=10,
-        timeout=15
+        timeout=15,
+        chainCC=True,
+        store=False,
+        prn=ANY
     )
 
     assert "Capture complete!" in output.out
@@ -163,4 +208,81 @@ def test_main_success(monkeypatch, capsys):
     assert "Flags: N/A" in output.out
 
     assert output.out.count("Protocol:") == 3
+    assert output.err == ""
+
+
+def test_main_analysis_mode(monkeypatch, capsys):
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["netsentinel", "--interface", "lo", "--analyze"]
+    )
+
+    monkeypatch.setattr(
+        capture,
+        "list_interfaces",
+        lambda: ["lo"]
+    )
+
+    fake_packets = [
+        IP(src="192.0.2.10", dst="192.0.2.20")
+        / TCP(sport=51500, dport=443),
+        ARP()
+    ]
+
+    mock_packet_source(
+        monkeypatch,
+        fake_packets
+    )
+
+    capture.main()
+
+    output = capsys.readouterr()
+
+    assert "Total packets captured: 2" in output.out
+    assert "Non-IP packets skipped: 1" in output.out
+    assert "Packets analyzed: 1" in output.out
+
+    assert "NetSentinel - Traffic Analysis Report" in output.out
+    assert "PROTOCOL DISTRIBUTION" in output.out
+    assert "TIME-WINDOW ANALYSIS" in output.out
+
+    assert "Captured Packet Details:" not in output.out
+    assert output.err == ""
+
+@pytest.mark.parametrize(
+    "fake_packets, expected_skipped",
+    [
+        ([], 0),
+        ([ARP()], 1)
+    ]
+)
+
+def test_main_analysis_without_ip(
+    monkeypatch, capsys, fake_packets, expected_skipped
+):
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["netsentinel", "--interface", "lo", "--analyze"]
+    )
+
+    monkeypatch.setattr(
+        capture,
+        "list_interfaces",
+        lambda: ["lo"]
+    )
+
+    mock_packet_source(
+        monkeypatch,
+        fake_packets
+    )
+
+    capture.main()
+
+    output = capsys.readouterr()
+
+    assert f"Non-IP packets skipped: {expected_skipped}" in output.out
+    assert "Packets analyzed: 0" in output.out
+    assert "No IP packets available for analysis." in output.out
     assert output.err == ""
