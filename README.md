@@ -9,7 +9,6 @@ and rule-based threat detection toolkit.
 [![Release](https://img.shields.io/github/v/release/mendenson/netsentinel?label=Release)](https://github.com/mendenson/netsentinel/releases/latest)
 ![License](https://img.shields.io/badge/License-MIT-green)
 [![NetSentinel CI](https://github.com/mendenson/netsentinel/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mendenson/netsentinel/actions/workflows/ci.yml)
-![Tests](https://img.shields.io/badge/v0.3.0%20Tests-133%20passed-brightgreen)
 ![Coverage](https://img.shields.io/badge/v0.3.0%20Coverage-99.56%25-brightgreen)
 ![Tests](https://img.shields.io/badge/v0.3.0%20Tests-144%20passed-brightgreen)
 
