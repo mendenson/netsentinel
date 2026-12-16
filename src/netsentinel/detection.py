@@ -72,3 +72,50 @@ def detect_port_scan(
             })
 
     return alerts
+
+def detect_traffic_burst(
+    packets: list[dict],
+    threshold: int = 100,
+    window_seconds: int = 1,
+) -> list[dict]:
+    """Detect potential traffic bursts from individual source IPs."""
+    if type(threshold) is not int or threshold < 2:
+        raise ValueError("Threshold must be an integer greater than 1.")
+
+    if type(window_seconds) is not int or window_seconds <= 0:
+        raise ValueError("Window size must be a positive integer.")
+
+    groups = defaultdict(int)
+    alerts = []
+
+    for packet in packets:
+        timestamp = datetime.fromisoformat(packet["timestamp"])
+
+        if timestamp.utcoffset() is None:
+            raise ValueError("Packet timestamps must include a timezone.")
+
+        window_start = (
+            int(timestamp.timestamp() // window_seconds)
+            * window_seconds
+        )
+
+        key = (packet["src_ip"], window_start)
+
+        groups[key] += 1
+
+    for (src_ip, window_start), packet_count in groups.items():
+        if packet_count >= threshold:
+            alerts.append({
+                "rule_id": "NS-002",
+                "type": "Potential Traffic Burst",
+                "severity": "LOW",
+                "src_ip": src_ip,
+                "window_start": datetime.fromtimestamp(
+                    window_start, tz=timezone.utc
+                ).isoformat(),
+                "window_seconds": window_seconds,
+                "packet_count": packet_count,
+                "threshold": threshold,
+            })
+
+    return alerts

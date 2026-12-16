@@ -1,6 +1,6 @@
 """Tests for rule-based threat detection."""
 import pytest
-from netsentinel.detection import detect_port_scan
+from netsentinel.detection import (detect_port_scan, detect_traffic_burst)
 
 
 def make_packets(ports, **overrides):
@@ -76,3 +76,76 @@ def test_separate_detection_groups(overrides):
     packets += make_packets(range(26, 32), **overrides)
 
     assert detect_port_scan(packets) == []
+
+def test_detect_traffic_burst():
+    packets = make_packets([80] * 60)
+    packets += make_packets([53] * 40, protocol="UDP")
+
+    alerts = detect_traffic_burst(packets)
+
+    assert len(alerts) == 1
+    assert alerts[0]["rule_id"] == "NS-002"
+    assert alerts[0]["severity"] == "LOW"
+    assert alerts[0]["packet_count"] == 100
+    assert alerts[0]["window_seconds"] == 1
+
+
+def test_traffic_burst_below_threshold():
+    packets = make_packets([80] * 99)
+
+    assert detect_traffic_burst(packets) == []
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"src_ip": "192.0.2.30"},
+        {"timestamp": "2026-12-10T18:00:02+00:00"},
+    ],
+)
+def test_separate_traffic_burst_groups(overrides):
+    packets = make_packets([80] * 50)
+    packets += make_packets([80] * 50, **overrides)
+
+    assert detect_traffic_burst(packets) == []
+
+
+def test_custom_traffic_burst_threshold():
+    packets = make_packets([80] * 3)
+    packets += make_packets(
+        [80] * 2,
+        timestamp="2026-12-10T18:00:02+00:00",
+    )
+
+    alerts = detect_traffic_burst(
+        packets,
+        threshold=5,
+        window_seconds=5,
+    )
+
+    assert len(alerts) == 1
+    assert alerts[0]["packet_count"] == 5
+
+
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        {"threshold": 1},
+        {"threshold": True},
+        {"window_seconds": 0},
+        {"window_seconds": 1.5},
+    ],
+)
+def test_invalid_traffic_burst_parameters(parameters):
+    with pytest.raises(ValueError):
+        detect_traffic_burst([], **parameters)
+
+
+def test_traffic_burst_timestamp_without_timezone():
+    packets = make_packets(
+        [80],
+        timestamp="2026-12-10T18:00:01",
+    )
+
+    with pytest.raises(ValueError):
+        detect_traffic_burst(packets)
