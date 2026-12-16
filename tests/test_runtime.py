@@ -305,6 +305,7 @@ def test_main_detection_mode(monkeypatch, capsys, analyze):
     packets = [
         IP(src="192.0.2.10", dst="192.0.2.20")
         / TCP(dport=port, flags="S")
+        / Raw(load=b"synthetic_confidential_payload")
         for port in range(20, 30)
     ]
 
@@ -335,6 +336,7 @@ def test_main_detection_mode(monkeypatch, capsys, analyze):
     assert "NS-002" in output.out
     assert "NS-003" in output.out
     assert "Captured Packet Details:" not in output.out
+    assert "synthetic_confidential_payload" not in output.out
 
     if analyze:
         assert "NetSentinel - Traffic Analysis Report" in output.out

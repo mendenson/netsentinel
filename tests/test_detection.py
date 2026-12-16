@@ -55,6 +55,7 @@ def test_repeated_destination_port():
         {"protocol": "UDP"},
         {"tcp_flags": "A"},
         {"tcp_flags": "SA"},
+        {"dst_port": None},
     ],
 )
 def test_ignore_non_matching_packets(overrides):
@@ -128,6 +129,14 @@ def test_custom_traffic_burst_threshold():
 
 
 @pytest.mark.parametrize(
+    "detector",
+    [
+        detect_port_scan,
+        detect_traffic_burst,
+        detect_host_sweep,
+    ],
+)
+@pytest.mark.parametrize(
     "parameters",
     [
         {"threshold": 1},
@@ -136,19 +145,27 @@ def test_custom_traffic_burst_threshold():
         {"window_seconds": 1.5},
     ],
 )
-def test_invalid_traffic_burst_parameters(parameters):
+def test_invalid_detection_parameters(detector, parameters):
     with pytest.raises(ValueError):
-        detect_traffic_burst([], **parameters)
+        detector([], **parameters)
 
 
-def test_traffic_burst_timestamp_without_timezone():
+@pytest.mark.parametrize(
+    "detector",
+    [
+        detect_port_scan,
+        detect_traffic_burst,
+        detect_host_sweep,
+    ],
+)
+def test_detection_timestamp_without_timezone(detector):
     packets = make_packets(
         [80],
         timestamp="2026-12-10T18:00:01",
     )
 
     with pytest.raises(ValueError):
-        detect_traffic_burst(packets)
+        detector(packets)
 
 def make_host_sweep_packets(host_count):
     packets = make_packets([443] * host_count)
