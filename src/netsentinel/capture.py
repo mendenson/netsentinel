@@ -3,7 +3,7 @@ import sys
 
 from datetime import datetime, timezone
 from scapy.all import get_if_list, sniff, IP, IPv6, TCP, UDP
-from netsentinel.reporting import generate_analysis_report
+from netsentinel.reporting import (generate_analysis_report, generate_detection_report)
 
 # Network protocol mapping
 PROTOCOLS = {
@@ -201,6 +201,12 @@ def parse_arguments():
         help="Generate a consolidated traffic analysis report."
     )
 
+    parser.add_argument(
+        "--detect",
+        action="store_true",
+        help="Inspect captured traffic for suspicious patterns."
+    )
+
     args = parser.parse_args()
 
     # Validate capture resource limits
@@ -254,14 +260,20 @@ def main():
     print("Capture complete!")
     print("Total packets captured:", total_packets)
 
-    if args.analyze:
+    if args.analyze or args.detect:
         skipped = total_packets - len(metadata_records)
 
         print(f"Non-IP packets skipped: {skipped}")
+
+    if args.analyze:
         print()
         print(generate_analysis_report(metadata_records))
 
-    else:
+    if args.detect:
+        print()
+        print(generate_detection_report(metadata_records))
+
+    if not args.analyze and not args.detect:
         print("\nCaptured Packet Details:")
 
         for metadata in metadata_records:

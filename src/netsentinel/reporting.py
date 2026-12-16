@@ -1,5 +1,4 @@
 """Generate human-readable network traffic analysis reports."""
-
 from netsentinel.analysis import (
     count_protocols,
     count_endpoints,
@@ -9,6 +8,7 @@ from netsentinel.analysis import (
     aggregate_flows,
     aggregate_time_windows
 )
+from netsentinel.detection import detect_threats
 
 def generate_analysis_report(packets: list[dict]) -> str:
     """Generate a consolidated traffic analysis report."""
@@ -128,6 +128,62 @@ def generate_analysis_report(packets: list[dict]) -> str:
     lines.extend([
         "",
         "Analysis complete."
+    ])
+
+    return "\n".join(lines)
+
+def generate_detection_report(packets: list[dict]) -> str:
+    """Generate a human-readable threat detection report."""
+
+    alerts = detect_threats(packets)
+
+    lines = [
+        "NetSentinel - Threat Detection Report",
+        "=" * 40,
+        f"Packets inspected: {len(packets)}",
+        f"Alerts generated: {len(alerts)}",
+    ]
+
+    if not packets:
+        lines.append("No IP packets available for detection.")
+        return "\n".join(lines)
+
+    if not alerts:
+        lines.append("No suspicious patterns detected.")
+        return "\n".join(lines)
+
+    for alert in alerts:
+        lines.extend([
+            "",
+            f"[{alert['severity']}] {alert['rule_id']} - {alert['type']}",
+            f"Source IP: {alert['src_ip']}",
+            f"Window start: {alert['window_start']}",
+            f"Window duration: {alert['window_seconds']} seconds",
+            f"Threshold: {alert['threshold']}",
+        ])
+
+        evidence_fields = {
+            "dst_ip": "Destination IP",
+            "dst_port": "Destination port",
+            "distinct_ports": "Distinct ports",
+            "destination_ports": "Destination ports",
+            "packet_count": "Packet count",
+            "distinct_hosts": "Distinct hosts",
+            "destination_ips": "Destination IPs",
+        }
+
+        for field, label in evidence_fields.items():
+            if field in alert:
+                value = alert[field]
+
+                if isinstance(value, list):
+                    value = ", ".join(map(str, value))
+
+                lines.append(f"{label}: {value}")
+
+    lines.extend([
+        "",
+        "Alerts indicate potential threats, not confirmed attacks."
     ])
 
     return "\n".join(lines)

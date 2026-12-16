@@ -186,3 +186,12 @@ def detect_host_sweep(
             })
 
     return alerts
+
+def detect_threats(packets: list[dict]) -> list[dict]:
+    """Run all imported threat detection rules."""
+
+    return (
+        detect_port_scan(packets)
+        + detect_traffic_burst(packets)
+        + detect_host_sweep(packets)
+    )

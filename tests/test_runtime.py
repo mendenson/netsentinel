@@ -286,3 +286,90 @@ def test_main_analysis_without_ip(
     assert "Packets analyzed: 0" in output.out
     assert "No IP packets available for analysis." in output.out
     assert output.err == ""
+
+@pytest.mark.parametrize("analyze", [False, True])
+def test_main_detection_mode(monkeypatch, capsys, analyze):
+    arguments = [
+        "netsentinel", "--interface", "lo",
+        "--count", "200", "--detect",
+    ]
+
+    if analyze:
+        arguments.append("--analyze")
+
+    monkeypatch.setattr(sys, "argv", arguments)
+    monkeypatch.setattr(
+        capture, "list_interfaces", lambda: ["lo"]
+    )
+
+    packets = [
+        IP(src="192.0.2.10", dst="192.0.2.20")
+        / TCP(dport=port, flags="S")
+        for port in range(20, 30)
+    ]
+
+    packets += [
+        IP(src="192.0.2.30", dst="192.0.2.40")
+        / UDP(dport=53)
+        for _ in range(100)
+    ]
+
+    packets += [
+        IP(src="192.0.2.50", dst=f"192.0.2.{host}")
+        / TCP(dport=443, flags="S")
+        for host in range(60, 70)
+    ]
+
+    for packet in packets:
+        packet.time = 1704067200.0
+
+    mock_packet_source(monkeypatch, packets)
+
+    capture.main()
+
+    output = capsys.readouterr()
+
+    assert "NetSentinel - Threat Detection Report" in output.out
+    assert "Alerts generated: 3" in output.out
+    assert "NS-001" in output.out
+    assert "NS-002" in output.out
+    assert "NS-003" in output.out
+    assert "Captured Packet Details:" not in output.out
+
+    if analyze:
+        assert "NetSentinel - Traffic Analysis Report" in output.out
+    else:
+        assert "NetSentinel - Traffic Analysis Report" not in output.out
+
+    assert output.err == ""
+
+
+@pytest.mark.parametrize(
+    "packets, expected_message",
+    [
+        ([], "No IP packets available for detection."),
+        ([ARP()], "No IP packets available for detection."),
+        ([IP() / UDP()], "No suspicious patterns detected."),
+    ],
+)
+def test_main_detection_without_alerts(
+    monkeypatch, capsys, packets, expected_message
+):
+    monkeypatch.setattr(
+        sys, "argv",
+        ["netsentinel", "--interface", "lo", "--detect"]
+    )
+
+    monkeypatch.setattr(
+        capture, "list_interfaces", lambda: ["lo"]
+    )
+
+    mock_packet_source(monkeypatch, packets)
+
+    capture.main()
+
+    output = capsys.readouterr()
+
+    assert "Alerts generated: 0" in output.out
+    assert expected_message in output.out
+    assert output.err == ""
