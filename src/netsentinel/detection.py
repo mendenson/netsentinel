@@ -1,0 +1,74 @@
+"""Rule-based network threat detection."""
+from collections import defaultdict
+from datetime import datetime, timezone
+
+def detect_port_scan(
+    packets: list[dict],
+    threshold: int = 10,
+    window_seconds: int = 10
+) -> list[dict]:
+    """Detect potential TCP port scans."""
+
+    if type(threshold) is not int or threshold < 2:
+        raise ValueError(
+            "Threshold must be an integer greater than 1."
+        )
+
+    if type(window_seconds) is not int or window_seconds <= 0:
+        raise ValueError(
+            "Window size must be a positive integer."
+        )
+
+    groups = defaultdict(set)
+    alerts = []
+
+    for packet in packets:
+        if packet["protocol"] != "TCP":
+            continue
+
+        flags = packet["tcp_flags"] or ""
+
+        if "S" not in flags or "A" in flags:
+            continue
+
+        destination_port = packet["dst_port"]
+
+        if destination_port is None:
+            continue
+
+        timestamp = datetime.fromisoformat(packet["timestamp"])
+
+        if timestamp.utcoffset() is None:
+            raise ValueError("Packet timestamp must include a timezone.")
+
+        window_start = int(
+            timestamp.timestamp() // window_seconds
+        ) * window_seconds
+
+        key = (
+            packet["src_ip"],
+            packet["dst_ip"],
+            window_start
+        )
+
+        groups[key].add(destination_port)
+
+    for (src_ip, dst_ip, window_start), ports in groups.items():
+        if len(ports) >= threshold:
+            alerts.append({
+                "rule_id": "NS-001",
+                "type": "Potential TCP Port Scan",
+                "severity": "MEDIUM",
+                "src_ip": src_ip,
+                "dst_ip": dst_ip,
+                "window_start": datetime.fromtimestamp(
+                    window_start,
+                    tz=timezone.utc
+                ).isoformat(),
+                "window_seconds": window_seconds,
+                "distinct_ports": len(ports),
+                "destination_ports": sorted(ports),
+                "threshold": threshold
+            })
+
+    return alerts
