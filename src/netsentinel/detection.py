@@ -119,3 +119,70 @@ def detect_traffic_burst(
             })
 
     return alerts
+
+def detect_host_sweep(
+    packets: list[dict],
+    threshold: int = 10,
+    window_seconds: int = 10,
+) -> list[dict]:
+    """Detect potential horizontal TCP port scans."""
+
+    if type(threshold) is not int or threshold < 2:
+        raise ValueError("Threshold must be an integer greater than 1.")
+
+    if type(window_seconds) is not int or window_seconds <= 0:
+        raise ValueError("Window size must be a positive integer.")
+
+    groups = defaultdict(set)
+    alerts = []
+
+    for packet in packets:
+        if packet["protocol"] != "TCP":
+            continue
+
+        flags = packet["tcp_flags"] or ""
+
+        if "S" not in flags or "A" in flags:
+            continue
+
+        destination_port = packet["dst_port"]
+
+        if destination_port is None:
+            continue
+
+        timestamp = datetime.fromisoformat(packet["timestamp"])
+
+        if timestamp.utcoffset() is None:
+            raise ValueError("Packet timestamps must include a timezone.")
+
+        window_start = (
+            int(timestamp.timestamp() // window_seconds)
+            * window_seconds
+        )
+
+        key = (
+            packet["src_ip"],
+            destination_port,
+            window_start,
+        )
+
+        groups[key].add(packet["dst_ip"])
+
+    for (src_ip, dst_port, window_start), hosts in groups.items():
+        if len(hosts) >= threshold:
+            alerts.append({
+                "rule_id": "NS-003",
+                "type": "Potential TCP Host Sweep",
+                "severity": "MEDIUM",
+                "src_ip": src_ip,
+                "dst_port": dst_port,
+                "window_start": datetime.fromtimestamp(
+                    window_start, tz=timezone.utc
+                ).isoformat(),
+                "window_seconds": window_seconds,
+                "distinct_hosts": len(hosts),
+                "destination_ips": sorted(hosts),
+                "threshold": threshold,
+            })
+
+    return alerts

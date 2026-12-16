@@ -1,6 +1,6 @@
 """Tests for rule-based threat detection."""
 import pytest
-from netsentinel.detection import (detect_port_scan, detect_traffic_burst)
+from netsentinel.detection import (detect_port_scan, detect_traffic_burst, detect_host_sweep)
 
 
 def make_packets(ports, **overrides):
@@ -149,3 +149,70 @@ def test_traffic_burst_timestamp_without_timezone():
 
     with pytest.raises(ValueError):
         detect_traffic_burst(packets)
+
+def make_host_sweep_packets(host_count):
+    packets = make_packets([443] * host_count)
+
+    for index, packet in enumerate(packets, start=21):
+        packet["dst_ip"] = f"192.0.2.{index}"
+
+    return packets
+
+
+def test_detect_host_sweep():
+    packets = make_host_sweep_packets(12)
+
+    alerts = detect_host_sweep(packets)
+
+    assert len(alerts) == 1
+    assert alerts[0]["rule_id"] == "NS-003"
+    assert alerts[0]["distinct_hosts"] == 12
+    assert alerts[0]["dst_port"] == 443
+    assert alerts[0]["severity"] == "MEDIUM"
+
+
+def test_host_sweep_below_threshold():
+    packets = make_host_sweep_packets(9)
+
+    assert detect_host_sweep(packets) == []
+
+
+def test_host_sweep_repeated_destination():
+    packets = make_packets([443] * 100)
+
+    assert detect_host_sweep(packets) == []
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"protocol": "UDP"},
+        {"tcp_flags": "A"},
+        {"tcp_flags": "SA"},
+        {"dst_port": None},
+    ],
+)
+def test_ignore_non_matching_host_sweep_packets(overrides):
+    packets = make_host_sweep_packets(12)
+
+    for packet in packets:
+        packet.update(overrides)
+
+    assert detect_host_sweep(packets) == []
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"src_ip": "192.0.2.50"},
+        {"dst_port": 80},
+        {"timestamp": "2026-12-10T18:00:11+00:00"},
+    ],
+)
+def test_separate_host_sweep_groups(overrides):
+    packets = make_host_sweep_packets(12)
+
+    for packet in packets[6:]:
+        packet.update(overrides)
+
+    assert detect_host_sweep(packets) == []
