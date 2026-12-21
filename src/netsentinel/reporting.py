@@ -1,4 +1,5 @@
 """Generate human-readable network traffic analysis reports."""
+from datetime import datetime, timezone
 from netsentinel.analysis import (
     count_protocols,
     count_endpoints,
@@ -132,10 +133,15 @@ def generate_analysis_report(packets: list[dict]) -> str:
 
     return "\n".join(lines)
 
-def generate_detection_report(packets: list[dict]) -> str:
+def generate_detection_report(
+    packets: list[dict],
+    *,
+    alerts: list[dict] | None = None,
+) -> str:
     """Generate a human-readable threat detection report."""
 
-    alerts = detect_threats(packets)
+    if alerts is None:
+        alerts = detect_threats(packets)
 
     lines = [
         "NetSentinel - Threat Detection Report",
@@ -187,3 +193,47 @@ def generate_detection_report(packets: list[dict]) -> str:
     ])
 
     return "\n".join(lines)
+
+def generate_investigation_report(
+    packets: list[dict],
+    alerts: list[dict],
+    *,
+    run_id: str,
+    source_mode: str,
+    source_name: str,
+    packet_limit: int,
+    total_packets: int,
+) -> dict:
+    """Build a structured network investigation report."""
+
+    sizes = packet_size_statistics(packets)
+    endpoints = count_endpoints(packets)
+
+    return {
+        "schema_version": 1,
+        "run_id": run_id,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "source": {
+            "mode": source_mode,
+            "name": source_name,
+            "packet_limit": packet_limit,
+            "packet_limit_reached": total_packets >= packet_limit,
+        },
+        "summary": {
+            "total_packets": total_packets,
+            "ip_packets": len(packets),
+            "non_ip_packets": total_packets - len(packets),
+            "total_ip_bytes": sizes["total_bytes"],
+            "protocol_distribution": count_protocols(packets),
+            "unique_source_ips": len(endpoints["source"]),
+            "unique_destination_ips": len(endpoints["destination"]),
+            "directional_flows": len(aggregate_flows(packets)),
+        },
+        "alert_count": len(alerts),
+        "alerts": alerts,
+        "limitations": [
+            "Detection is heuristic-based.",
+            "Alerts represent potential threats, not confirmed attacks.",
+            "Results are limited to the packets processed.",
+        ],
+    }

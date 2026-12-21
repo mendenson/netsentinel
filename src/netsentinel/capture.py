@@ -8,6 +8,11 @@ from itertools import islice
 from pathlib import Path
 from scapy.utils import PcapReader
 from scapy.error import Scapy_Exception
+from uuid import uuid4
+from netsentinel.detection import detect_threats
+from netsentinel.reporting import generate_investigation_report
+from netsentinel.export import export_investigation_report
+from netsentinel.runlog import write_run_event
 
 # Network protocol mapping
 PROTOCOLS = {
@@ -286,6 +291,18 @@ def parse_arguments():
         help="Export packet metadata to a CSV file."
     )
 
+    parser.add_argument(
+        "--report",
+        type=Path,
+        help="Save a structured investigation report in JSON format."
+    )
+
+    parser.add_argument(
+        "--log-file",
+        type=Path,
+        help="Save structured operational events in JSON Lines format."
+    )
+
     args = parser.parse_args()
 
     if args.read is not None and args.timeout is not None:
@@ -311,8 +328,8 @@ def parse_arguments():
 
     return args
 
-def main():
-    args = parse_arguments()
+def run_analysis(args, run_id: str) -> dict:
+    """Execute the configured network analysis workflow."""
 
     try:
         if args.read is not None:
@@ -354,7 +371,10 @@ def main():
 
     except PermissionError as error:
         if args.read is not None:
-            print(f"Capture file access error: {error}", file=sys.stderr)
+            print(
+                f"Capture file access error: {error}",
+                file=sys.stderr
+            )
         else:
             print(
                 "Error: Insufficient permissions to capture packets.",
@@ -371,36 +391,141 @@ def main():
         print(f"Capture error: {error}", file=sys.stderr)
         sys.exit(1)
 
-    if args.analyze or args.detect:
+    # Execute threat detection only when requested
+    alerts = None
+
+    if args.detect or args.report is not None:
+        alerts = detect_threats(metadata_records)
+
+    # Display skipped non-IP packets
+    if args.analyze or args.detect or args.report is not None:
         skipped = total_packets - len(metadata_records)
         print(f"Non-IP packets skipped: {skipped}")
 
+    # Generate traffic analysis report
     if args.analyze:
         print()
         print(generate_analysis_report(metadata_records))
 
+    # Generate threat detection report
     if args.detect:
         print()
-        print(generate_detection_report(metadata_records))
+        print(
+            generate_detection_report(
+                metadata_records,
+                alerts=alerts
+            )
+        )
 
-    if not args.analyze and not args.detect:
+    # Display individual packet details when no report is requested
+    if not args.analyze and not args.detect and args.report is None:
         print("\nCaptured Packet Details:")
 
         for metadata in metadata_records:
             display_metadata(metadata)
 
+    # Export metadata and investigation reports
     try:
         if args.export_json is not None:
-            path = export_json(metadata_records, args.export_json)
+            path = export_json(
+                metadata_records,
+                args.export_json
+            )
+
             print(f"\nJSON export saved to: {path}")
 
         if args.export_csv is not None:
-            path = export_csv(metadata_records, args.export_csv)
+            path = export_csv(
+                metadata_records,
+                args.export_csv
+            )
+
             print(f"\nCSV export saved to: {path}")
+
+        if args.report is not None:
+            report = generate_investigation_report(
+                metadata_records,
+                alerts or [],
+                run_id=run_id,
+                source_mode=(
+                    "offline" if args.read is not None else "live"
+                ),
+                source_name=(
+                    args.read.name
+                    if args.read is not None
+                    else args.interface
+                ),
+                packet_limit=args.count,
+                total_packets=total_packets,
+            )
+
+            path = export_investigation_report(
+                report,
+                args.report
+            )
+
+            print(f"\nInvestigation report saved to: {path}")
 
     except OSError as error:
         print(f"Export error: {error}", file=sys.stderr)
         sys.exit(1)
+
+    # Return operational statistics for structured logging
+    return {
+        "total_packets": total_packets,
+        "ip_packets": len(metadata_records),
+        "alert_count": len(alerts) if alerts is not None else None,
+    }
+
+
+def main():
+    """Initialize and manage the application execution."""
+
+    args = parse_arguments()
+
+    run_id = str(uuid4())
+
+    # Execute without operational logging when not requested
+    if args.log_file is None:
+        run_analysis(args, run_id)
+        return
+
+    # Execute with structured operational logging
+    try:
+        with args.log_file.open("x", encoding="utf-8") as file:
+            write_run_event(
+                file,
+                run_id,
+                "run_started",
+                mode="offline" if args.read is not None else "live"
+            )
+
+            try:
+                summary = run_analysis(args, run_id)
+
+            except SystemExit as error:
+                write_run_event(
+                    file,
+                    run_id,
+                    "run_failed",
+                    exit_code=error.code
+                )
+
+                raise
+
+            else:
+                write_run_event(
+                    file,
+                    run_id,
+                    "run_completed",
+                    exit_code=0,
+                    **summary
+                )
+
+    except OSError as error:
+        print(f"Log error: {error}", file=sys.stderr)
+        sys.exit(1)
+
 
 # Application entry point
 if __name__ == "__main__":

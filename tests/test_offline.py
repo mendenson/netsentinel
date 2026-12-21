@@ -240,3 +240,132 @@ def test_cli_prevents_export_overwrite(
     assert error.value.code == 1
     assert "Export error:" in capsys.readouterr().err
     assert output_path.read_text() == "existing content"
+
+@pytest.mark.parametrize("show_detection", [False, True])
+def test_investigation_report_and_log(
+    tmp_path, synthetic_packets, monkeypatch, capsys,
+    show_detection,
+):
+    capture_path = tmp_path / "capture.pcap"
+    report_path = tmp_path / "investigation.json"
+    log_path = tmp_path / "run.jsonl"
+
+    packets = []
+
+    for index in range(10):
+        packet = synthetic_packets[0].copy()
+        packet[TCP].dport = 443 + index
+        packet.time = 1704067200.0
+        packets.append(packet)
+
+    packets.append(synthetic_packets[1])
+
+    wrpcap(str(capture_path), packets)
+
+    arguments = [
+        "netsentinel",
+        "--read", str(capture_path),
+        "--report", str(report_path),
+        "--log-file", str(log_path),
+    ]
+
+    if show_detection:
+        arguments.append("--detect")
+
+    monkeypatch.setattr(sys, "argv", arguments)
+
+    capture.main()
+
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+
+    events = [
+        json.loads(line)
+        for line in log_path.read_text(encoding="utf-8").splitlines()
+    ]
+
+    assert report["schema_version"] == 1
+    assert report["source"]["mode"] == "offline"
+    assert report["summary"]["total_packets"] == 11
+    assert report["summary"]["ip_packets"] == 10
+    assert report["summary"]["non_ip_packets"] == 1
+
+    assert report["alert_count"] == 1
+    assert report["alerts"][0]["rule_id"] == "NS-001"
+
+    assert len(events) == 2
+    assert events[0]["event"] == "run_started"
+    assert events[1]["event"] == "run_completed"
+    assert events[1]["details"]["exit_code"] == 0
+
+    assert all(
+        event["run_id"] == report["run_id"]
+        for event in events
+    )
+
+    assert "synthetic_private_payload" not in report_path.read_text()
+    assert "192.0.2.10" not in log_path.read_text()
+    assert "synthetic_private_payload" not in log_path.read_text()
+
+    output = capsys.readouterr()
+
+    if show_detection:
+        assert "Alerts generated: 1" in output.out
+
+def test_failed_execution_log(tmp_path, monkeypatch):
+    log_path = tmp_path / "failed.jsonl"
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "netsentinel",
+            "--read", str(tmp_path / "missing.pcap"),
+            "--log-file", str(log_path),
+        ]
+    )
+
+    with pytest.raises(SystemExit) as error:
+        capture.main()
+
+    events = [
+        json.loads(line)
+        for line in log_path.read_text(encoding="utf-8").splitlines()
+    ]
+
+    assert error.value.code == 1
+    assert events[0]["event"] == "run_started"
+    assert events[1]["event"] == "run_failed"
+    assert events[1]["details"]["exit_code"] == 1
+
+@pytest.mark.parametrize(
+    "argument, filename",
+    [
+        ("--report", "investigation.json"),
+        ("--log-file", "run.jsonl"),
+    ]
+)
+def test_prevent_report_and_log_overwrite(
+    tmp_path, synthetic_packets, monkeypatch,
+    argument, filename,
+):
+    capture_path = tmp_path / "capture.pcap"
+    output_path = tmp_path / filename
+
+    wrpcap(str(capture_path), synthetic_packets)
+    output_path.write_text("existing content", encoding="utf-8")
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "netsentinel",
+            "--read", str(capture_path),
+            argument, str(output_path),
+        ]
+    )
+
+    with pytest.raises(SystemExit) as error:
+        capture.main()
+
+    assert error.value.code == 1
+    assert output_path.read_text() == "existing content"
