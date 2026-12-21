@@ -1,9 +1,12 @@
 import argparse
 import sys
-
 from datetime import datetime, timezone
 from scapy.all import get_if_list, sniff, IP, IPv6, TCP, UDP
 from netsentinel.reporting import (generate_analysis_report, generate_detection_report)
+from itertools import islice
+from pathlib import Path
+from scapy.utils import PcapReader
+from scapy.error import Scapy_Exception
 
 # Network protocol mapping
 PROTOCOLS = {
@@ -16,6 +19,16 @@ PROTOCOLS = {
 # Capture safety limits
 MAX_PACKET_COUNT = 1000
 MAX_CAPTURE_TIMEOUT = 300
+
+MAX_CAPTURE_FILE_SIZE = 50 * 1024 * 1024
+
+SUPPORTED_CAPTURE_SIGNATURES = {
+    b"\xd4\xc3\xb2\xa1",
+    b"\xa1\xb2\xc3\xd4",
+    b"\x4d\x3c\xb2\xa1",
+    b"\xa1\xb2\x3c\x4d",
+    b"\x0a\x0d\x0d\x0a",
+}
 
 def validate_capture_limits(count: int, timeout: int) -> None:
     """Validate capture limits before accessing network resources."""
@@ -135,6 +148,53 @@ def extract_metadata(packet):
         "packet_size": packet_size,
         "tcp_flags": tcp_flags
     } 
+
+def read_capture_file(
+    file_path: str | Path,
+    count: int = MAX_PACKET_COUNT,
+) -> tuple[int, list[dict]]:
+    """Read packet metadata from a bounded offline capture file."""
+
+    if type(count) is not int or not 1 <= count <= MAX_PACKET_COUNT:
+        raise ValueError(
+            f"Packet count must be between 1 and {MAX_PACKET_COUNT}."
+        )
+
+    path = Path(file_path)
+
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"Capture file does not exist or is not a regular file: {path}"
+        )
+
+    if path.stat().st_size > MAX_CAPTURE_FILE_SIZE:
+        raise ValueError("Capture file exceeds the maximum allowed size.")
+
+    metadata_records = []
+    total_packets = 0
+
+    with path.open("rb") as file:
+        signature = file.read(4)
+
+        if signature not in SUPPORTED_CAPTURE_SIGNATURES:
+            raise ValueError("Unsupported capture file format.")
+
+        file.seek(0)
+
+        try:
+            with PcapReader(file) as reader:
+                for packet in islice(reader, count):
+                    total_packets += 1
+
+                    metadata = extract_metadata(packet)
+
+                    if metadata is not None:
+                        metadata_records.append(metadata)
+
+        except Scapy_Exception as error:
+            raise ValueError("Unable to read capture file.") from error
+
+    return total_packets, metadata_records
 
 # Display packet metadata in a readable format
 def display_metadata(metadata):
