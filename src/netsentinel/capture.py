@@ -1,9 +1,18 @@
 import argparse
 import sys
-
 from datetime import datetime, timezone
 from scapy.all import get_if_list, sniff, IP, IPv6, TCP, UDP
 from netsentinel.reporting import (generate_analysis_report, generate_detection_report)
+from netsentinel.export import export_json, export_csv
+from itertools import islice
+from pathlib import Path
+from scapy.utils import PcapReader
+from scapy.error import Scapy_Exception
+from uuid import uuid4
+from netsentinel.detection import detect_threats
+from netsentinel.reporting import generate_investigation_report
+from netsentinel.export import export_investigation_report
+from netsentinel.runlog import write_run_event
 
 # Network protocol mapping
 PROTOCOLS = {
@@ -16,6 +25,16 @@ PROTOCOLS = {
 # Capture safety limits
 MAX_PACKET_COUNT = 1000
 MAX_CAPTURE_TIMEOUT = 300
+
+MAX_CAPTURE_FILE_SIZE = 50 * 1024 * 1024
+
+SUPPORTED_CAPTURE_SIGNATURES = {
+    b"\xd4\xc3\xb2\xa1",
+    b"\xa1\xb2\xc3\xd4",
+    b"\x4d\x3c\xb2\xa1",
+    b"\xa1\xb2\x3c\x4d",
+    b"\x0a\x0d\x0d\x0a",
+}
 
 def validate_capture_limits(count: int, timeout: int) -> None:
     """Validate capture limits before accessing network resources."""
@@ -136,6 +155,53 @@ def extract_metadata(packet):
         "tcp_flags": tcp_flags
     } 
 
+def read_capture_file(
+    file_path: str | Path,
+    count: int = MAX_PACKET_COUNT,
+) -> tuple[int, list[dict]]:
+    """Read packet metadata from a bounded offline capture file."""
+
+    if type(count) is not int or not 1 <= count <= MAX_PACKET_COUNT:
+        raise ValueError(
+            f"Packet count must be between 1 and {MAX_PACKET_COUNT}."
+        )
+
+    path = Path(file_path)
+
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"Capture file does not exist or is not a regular file: {path}"
+        )
+
+    if path.stat().st_size > MAX_CAPTURE_FILE_SIZE:
+        raise ValueError("Capture file exceeds the maximum allowed size.")
+
+    metadata_records = []
+    total_packets = 0
+
+    with path.open("rb") as file:
+        signature = file.read(4)
+
+        if signature not in SUPPORTED_CAPTURE_SIGNATURES:
+            raise ValueError("Unsupported capture file format.")
+
+        file.seek(0)
+
+        try:
+            with PcapReader(file) as reader:
+                for packet in islice(reader, count):
+                    total_packets += 1
+
+                    metadata = extract_metadata(packet)
+
+                    if metadata is not None:
+                        metadata_records.append(metadata)
+
+        except Scapy_Exception as error:
+            raise ValueError("Unable to read capture file.") from error
+
+    return total_packets, metadata_records
+
 # Display packet metadata in a readable format
 def display_metadata(metadata):
     src_ip = metadata["src_ip"]
@@ -174,25 +240,31 @@ def parse_arguments():
         description="A lightweight network security monitoring tool."
     )
 
-    parser.add_argument(
+    source = parser.add_mutually_exclusive_group()
+
+    source.add_argument(
         "--interface",
         type=str,
         default="lo",
         help="Network interface to capture packets from."
     )
 
+    source.add_argument(
+        "--read",
+        type=Path,
+        help="Read packets from a PCAP or PCAPNG file."
+    )
+
     parser.add_argument(
         "--count",
         type=int,
-        default=10,
-        help="Maximum number of packets to capture."
+        help="Maximum packets to process (live: 10, offline: 1000)."
     )
 
     parser.add_argument(
         "--timeout",
         type=int,
-        default=15,
-        help="Maximum capture duration in seconds."
+        help="Maximum live capture duration in seconds (default: 15)."
     )
 
     parser.add_argument(
@@ -207,77 +279,252 @@ def parse_arguments():
         help="Inspect captured traffic for suspicious patterns."
     )
 
+    parser.add_argument(
+        "--export-json",
+        type=Path,
+        help="Export packet metadata to a JSON file."
+    )
+
+    parser.add_argument(
+        "--export-csv",
+        type=Path,
+        help="Export packet metadata to a CSV file."
+    )
+
+    parser.add_argument(
+        "--report",
+        type=Path,
+        help="Save a structured investigation report in JSON format."
+    )
+
+    parser.add_argument(
+        "--log-file",
+        type=Path,
+        help="Save structured operational events in JSON Lines format."
+    )
+
     args = parser.parse_args()
 
-    # Validate capture resource limits
+    if args.read is not None and args.timeout is not None:
+        parser.error("--timeout is only available for live capture.")
+
+    if args.count is None:
+        args.count = MAX_PACKET_COUNT if args.read is not None else 10
+
+    if args.timeout is None:
+        args.timeout = 15
+
     try:
         validate_capture_limits(args.count, args.timeout)
 
     except ValueError as error:
         parser.error(str(error))
 
-    # Validate network interface
-    if args.interface not in list_interfaces():
-        parser.error(f"Network interface '{args.interface}' does not exist.")
+    if args.read is None:
+        if args.interface not in list_interfaces():
+            parser.error(
+                f"Network interface '{args.interface}' does not exist."
+            )
 
     return args
 
-def main():
-    args = parse_arguments()
-
-    print("NetSentinel - Network Interfaces")
-
-    interfaces = list_interfaces()
-
-    for interface in interfaces:
-        print(interface)
-
-    print("\nCapture configuration:")
-    print(f"Interface: {args.interface}")
-    print(f"Packet limit: {args.count}")
-    print(f"Timeout: {args.timeout} seconds")
-
-    print("\nStarting packet capture...")
+def run_analysis(args, run_id: str) -> dict:
+    """Execute the configured network analysis workflow."""
 
     try:
-        total_packets, metadata_records = capture_packets(
-            interface=args.interface,
-            count=args.count,
-            timeout=args.timeout
-        )
-    except PermissionError:
-        print("Error: Insufficient permissions to capture packets.", file=sys.stderr)
+        if args.read is not None:
+            print("NetSentinel - Offline Analysis")
+            print(f"Capture file: {args.read}")
+            print(f"Packet limit: {args.count}")
+
+            print("\nReading capture file...")
+
+            total_packets, metadata_records = read_capture_file(
+                file_path=args.read,
+                count=args.count
+            )
+
+            print("Offline capture analysis complete!")
+            print("Total packets read:", total_packets)
+
+        else:
+            print("NetSentinel - Network Interfaces")
+
+            for interface in list_interfaces():
+                print(interface)
+
+            print("\nCapture configuration:")
+            print(f"Interface: {args.interface}")
+            print(f"Packet limit: {args.count}")
+            print(f"Timeout: {args.timeout} seconds")
+
+            print("\nStarting packet capture...")
+
+            total_packets, metadata_records = capture_packets(
+                interface=args.interface,
+                count=args.count,
+                timeout=args.timeout
+            )
+
+            print("Capture complete!")
+            print("Total packets captured:", total_packets)
+
+    except PermissionError as error:
+        if args.read is not None:
+            print(
+                f"Capture file access error: {error}",
+                file=sys.stderr
+            )
+        else:
+            print(
+                "Error: Insufficient permissions to capture packets.",
+                file=sys.stderr
+            )
+
         sys.exit(1)
 
     except KeyboardInterrupt:
         print("\nCapture cancelled by user.", file=sys.stderr)
         sys.exit(130)
 
-    except OSError as error:
+    except (OSError, ValueError) as error:
         print(f"Capture error: {error}", file=sys.stderr)
         sys.exit(1)
 
-    print("Capture complete!")
-    print("Total packets captured:", total_packets)
+    # Execute threat detection only when requested
+    alerts = None
 
-    if args.analyze or args.detect:
+    if args.detect or args.report is not None:
+        alerts = detect_threats(metadata_records)
+
+    # Display skipped non-IP packets
+    if args.analyze or args.detect or args.report is not None:
         skipped = total_packets - len(metadata_records)
-
         print(f"Non-IP packets skipped: {skipped}")
 
+    # Generate traffic analysis report
     if args.analyze:
         print()
         print(generate_analysis_report(metadata_records))
 
+    # Generate threat detection report
     if args.detect:
         print()
-        print(generate_detection_report(metadata_records))
+        print(
+            generate_detection_report(
+                metadata_records,
+                alerts=alerts
+            )
+        )
 
-    if not args.analyze and not args.detect:
+    # Display individual packet details when no report is requested
+    if not args.analyze and not args.detect and args.report is None:
         print("\nCaptured Packet Details:")
 
         for metadata in metadata_records:
             display_metadata(metadata)
+
+    # Export metadata and investigation reports
+    try:
+        if args.export_json is not None:
+            path = export_json(
+                metadata_records,
+                args.export_json
+            )
+
+            print(f"\nJSON export saved to: {path}")
+
+        if args.export_csv is not None:
+            path = export_csv(
+                metadata_records,
+                args.export_csv
+            )
+
+            print(f"\nCSV export saved to: {path}")
+
+        if args.report is not None:
+            report = generate_investigation_report(
+                metadata_records,
+                alerts or [],
+                run_id=run_id,
+                source_mode=(
+                    "offline" if args.read is not None else "live"
+                ),
+                source_name=(
+                    args.read.name
+                    if args.read is not None
+                    else args.interface
+                ),
+                packet_limit=args.count,
+                total_packets=total_packets,
+            )
+
+            path = export_investigation_report(
+                report,
+                args.report
+            )
+
+            print(f"\nInvestigation report saved to: {path}")
+
+    except OSError as error:
+        print(f"Export error: {error}", file=sys.stderr)
+        sys.exit(1)
+
+    # Return operational statistics for structured logging
+    return {
+        "total_packets": total_packets,
+        "ip_packets": len(metadata_records),
+        "alert_count": len(alerts) if alerts is not None else None,
+    }
+
+
+def main():
+    """Initialize and manage the application execution."""
+
+    args = parse_arguments()
+
+    run_id = str(uuid4())
+
+    # Execute without operational logging when not requested
+    if args.log_file is None:
+        run_analysis(args, run_id)
+        return
+
+    # Execute with structured operational logging
+    try:
+        with args.log_file.open("x", encoding="utf-8") as file:
+            write_run_event(
+                file,
+                run_id,
+                "run_started",
+                mode="offline" if args.read is not None else "live"
+            )
+
+            try:
+                summary = run_analysis(args, run_id)
+
+            except SystemExit as error:
+                write_run_event(
+                    file,
+                    run_id,
+                    "run_failed",
+                    exit_code=error.code
+                )
+
+                raise
+
+            else:
+                write_run_event(
+                    file,
+                    run_id,
+                    "run_completed",
+                    exit_code=0,
+                    **summary
+                )
+
+    except OSError as error:
+        print(f"Log error: {error}", file=sys.stderr)
+        sys.exit(1)
 
 
 # Application entry point
