@@ -3,6 +3,7 @@ import sys
 from datetime import datetime, timezone
 from scapy.all import get_if_list, sniff, IP, IPv6, TCP, UDP
 from netsentinel.reporting import (generate_analysis_report, generate_detection_report)
+from netsentinel.export import export_json, export_csv
 from itertools import islice
 from pathlib import Path
 from scapy.utils import PcapReader
@@ -234,25 +235,31 @@ def parse_arguments():
         description="A lightweight network security monitoring tool."
     )
 
-    parser.add_argument(
+    source = parser.add_mutually_exclusive_group()
+
+    source.add_argument(
         "--interface",
         type=str,
         default="lo",
         help="Network interface to capture packets from."
     )
 
+    source.add_argument(
+        "--read",
+        type=Path,
+        help="Read packets from a PCAP or PCAPNG file."
+    )
+
     parser.add_argument(
         "--count",
         type=int,
-        default=10,
-        help="Maximum number of packets to capture."
+        help="Maximum packets to process (live: 10, offline: 1000)."
     )
 
     parser.add_argument(
         "--timeout",
         type=int,
-        default=15,
-        help="Maximum capture duration in seconds."
+        help="Maximum live capture duration in seconds (default: 15)."
     )
 
     parser.add_argument(
@@ -267,62 +274,105 @@ def parse_arguments():
         help="Inspect captured traffic for suspicious patterns."
     )
 
+    parser.add_argument(
+        "--export-json",
+        type=Path,
+        help="Export packet metadata to a JSON file."
+    )
+
+    parser.add_argument(
+        "--export-csv",
+        type=Path,
+        help="Export packet metadata to a CSV file."
+    )
+
     args = parser.parse_args()
 
-    # Validate capture resource limits
+    if args.read is not None and args.timeout is not None:
+        parser.error("--timeout is only available for live capture.")
+
+    if args.count is None:
+        args.count = MAX_PACKET_COUNT if args.read is not None else 10
+
+    if args.timeout is None:
+        args.timeout = 15
+
     try:
         validate_capture_limits(args.count, args.timeout)
 
     except ValueError as error:
         parser.error(str(error))
 
-    # Validate network interface
-    if args.interface not in list_interfaces():
-        parser.error(f"Network interface '{args.interface}' does not exist.")
+    if args.read is None:
+        if args.interface not in list_interfaces():
+            parser.error(
+                f"Network interface '{args.interface}' does not exist."
+            )
 
     return args
 
 def main():
     args = parse_arguments()
 
-    print("NetSentinel - Network Interfaces")
-
-    interfaces = list_interfaces()
-
-    for interface in interfaces:
-        print(interface)
-
-    print("\nCapture configuration:")
-    print(f"Interface: {args.interface}")
-    print(f"Packet limit: {args.count}")
-    print(f"Timeout: {args.timeout} seconds")
-
-    print("\nStarting packet capture...")
-
     try:
-        total_packets, metadata_records = capture_packets(
-            interface=args.interface,
-            count=args.count,
-            timeout=args.timeout
-        )
-    except PermissionError:
-        print("Error: Insufficient permissions to capture packets.", file=sys.stderr)
+        if args.read is not None:
+            print("NetSentinel - Offline Analysis")
+            print(f"Capture file: {args.read}")
+            print(f"Packet limit: {args.count}")
+
+            print("\nReading capture file...")
+
+            total_packets, metadata_records = read_capture_file(
+                file_path=args.read,
+                count=args.count
+            )
+
+            print("Offline capture analysis complete!")
+            print("Total packets read:", total_packets)
+
+        else:
+            print("NetSentinel - Network Interfaces")
+
+            for interface in list_interfaces():
+                print(interface)
+
+            print("\nCapture configuration:")
+            print(f"Interface: {args.interface}")
+            print(f"Packet limit: {args.count}")
+            print(f"Timeout: {args.timeout} seconds")
+
+            print("\nStarting packet capture...")
+
+            total_packets, metadata_records = capture_packets(
+                interface=args.interface,
+                count=args.count,
+                timeout=args.timeout
+            )
+
+            print("Capture complete!")
+            print("Total packets captured:", total_packets)
+
+    except PermissionError as error:
+        if args.read is not None:
+            print(f"Capture file access error: {error}", file=sys.stderr)
+        else:
+            print(
+                "Error: Insufficient permissions to capture packets.",
+                file=sys.stderr
+            )
+
         sys.exit(1)
 
     except KeyboardInterrupt:
         print("\nCapture cancelled by user.", file=sys.stderr)
         sys.exit(130)
 
-    except OSError as error:
+    except (OSError, ValueError) as error:
         print(f"Capture error: {error}", file=sys.stderr)
         sys.exit(1)
 
-    print("Capture complete!")
-    print("Total packets captured:", total_packets)
-
     if args.analyze or args.detect:
         skipped = total_packets - len(metadata_records)
-
         print(f"Non-IP packets skipped: {skipped}")
 
     if args.analyze:
@@ -339,6 +389,18 @@ def main():
         for metadata in metadata_records:
             display_metadata(metadata)
 
+    try:
+        if args.export_json is not None:
+            path = export_json(metadata_records, args.export_json)
+            print(f"\nJSON export saved to: {path}")
+
+        if args.export_csv is not None:
+            path = export_csv(metadata_records, args.export_csv)
+            print(f"\nCSV export saved to: {path}")
+
+    except OSError as error:
+        print(f"Export error: {error}", file=sys.stderr)
+        sys.exit(1)
 
 # Application entry point
 if __name__ == "__main__":
