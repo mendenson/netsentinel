@@ -203,14 +203,14 @@ def generate_investigation_report(
     source_name: str,
     packet_limit: int,
     total_packets: int,
+    anomaly_analysis: dict | None = None,
 ) -> dict:
     """Build a structured network investigation report."""
-
     sizes = packet_size_statistics(packets)
     endpoints = count_endpoints(packets)
 
-    return {
-        "schema_version": 1,
+    report = {
+        "schema_version": 2 if anomaly_analysis is not None else 1,
         "run_id": run_id,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "source": {
@@ -237,3 +237,44 @@ def generate_investigation_report(
             "Results are limited to the packets processed.",
         ],
     }
+
+    if anomaly_analysis is not None:
+        report["anomaly_analysis"] = anomaly_analysis
+
+        report["limitations"].append(
+            "ML results depend on the quality and "
+            "representativeness of the reference baseline."
+        )
+
+                    
+    return report
+
+def generate_anomaly_report(analysis: dict) -> str:
+    """Generate a human-readable ML anomaly report."""
+    lines = [
+        "NetSentinel - ML Anomaly Detection Report",
+        "=" * 40,
+        f"Model: {analysis['model']}",
+        f"Baseline windows: {analysis['baseline_windows']}",
+        f"Window duration: {analysis['window_seconds']} seconds",
+        f"Windows analyzed: {analysis['scored_windows']}",
+        f"Anomalies detected: {analysis['anomaly_count']}",
+    ]
+
+    for result in analysis["results"]:
+        if result["is_anomaly"]:
+            lines.extend([
+                "",
+                "[ANOMALY] Unusual network behavior",
+                f"Source IP: {result['src_ip']}",
+                f"Window start: {result['window_start']}",
+                f"Decision score: {result['decision_score']:.6f}",
+            ])
+
+    lines.extend([
+        "",
+        "Anomalies indicate deviations from the baseline, "
+        "not confirmed attacks.",
+    ])
+
+    return "\n".join(lines)

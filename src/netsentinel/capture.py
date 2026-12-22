@@ -13,6 +13,8 @@ from netsentinel.detection import detect_threats
 from netsentinel.reporting import generate_investigation_report
 from netsentinel.export import export_investigation_report
 from netsentinel.runlog import write_run_event
+from netsentinel.anomaly import analyze_behavior
+from netsentinel.reporting import generate_anomaly_report
 
 # Network protocol mapping
 PROTOCOLS = {
@@ -303,6 +305,15 @@ def parse_arguments():
         help="Save structured operational events in JSON Lines format."
     )
 
+    parser.add_argument(
+        "--baseline",
+        type=Path,
+        help=(
+            "Train an anomaly detection model using "
+            "a reference PCAP or PCAPNG file."
+        ),
+    )
+
     args = parser.parse_args()
 
     if args.read is not None and args.timeout is not None:
@@ -330,7 +341,7 @@ def parse_arguments():
 
 def run_analysis(args, run_id: str) -> dict:
     """Execute the configured network analysis workflow."""
-
+    # Capture or read target packets
     try:
         if args.read is not None:
             print("NetSentinel - Offline Analysis")
@@ -341,7 +352,7 @@ def run_analysis(args, run_id: str) -> dict:
 
             total_packets, metadata_records = read_capture_file(
                 file_path=args.read,
-                count=args.count
+                count=args.count,
             )
 
             print("Offline capture analysis complete!")
@@ -363,7 +374,7 @@ def run_analysis(args, run_id: str) -> dict:
             total_packets, metadata_records = capture_packets(
                 interface=args.interface,
                 count=args.count,
-                timeout=args.timeout
+                timeout=args.timeout,
             )
 
             print("Capture complete!")
@@ -373,12 +384,12 @@ def run_analysis(args, run_id: str) -> dict:
         if args.read is not None:
             print(
                 f"Capture file access error: {error}",
-                file=sys.stderr
+                file=sys.stderr,
             )
         else:
             print(
                 "Error: Insufficient permissions to capture packets.",
-                file=sys.stderr
+                file=sys.stderr,
             )
 
         sys.exit(1)
@@ -391,6 +402,53 @@ def run_analysis(args, run_id: str) -> dict:
         print(f"Capture error: {error}", file=sys.stderr)
         sys.exit(1)
 
+    # Execute machine learning analysis when requested
+    anomaly_analysis = None
+
+    if args.baseline is not None:
+        try:
+            if (
+                args.read is not None
+                and args.read.samefile(args.baseline)
+            ):
+                raise ValueError(
+                    "Baseline and target captures must be different files."
+                )
+
+            baseline_total, baseline_records = read_capture_file(
+                args.baseline,
+                count=MAX_PACKET_COUNT,
+            )
+
+            anomaly_analysis = analyze_behavior(
+                baseline_records,
+                metadata_records,
+            )
+
+            anomaly_analysis["baseline"] = {
+                "name": args.baseline.name,
+                "total_packets": baseline_total,
+                "ip_packets": len(baseline_records),
+                "packet_limit": MAX_PACKET_COUNT,
+                "packet_limit_reached": (
+                    baseline_total >= MAX_PACKET_COUNT
+                ),
+            }
+
+        except KeyboardInterrupt:
+            print(
+                "ML analysis cancelled by user.",
+                file=sys.stderr,
+            )
+            sys.exit(130)
+
+        except (OSError, ValueError) as error:
+            print(
+                f"ML analysis error: {error}",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
     # Execute threat detection only when requested
     alerts = None
 
@@ -398,7 +456,12 @@ def run_analysis(args, run_id: str) -> dict:
         alerts = detect_threats(metadata_records)
 
     # Display skipped non-IP packets
-    if args.analyze or args.detect or args.report is not None:
+    if (
+        args.analyze
+        or args.detect
+        or args.report is not None
+        or anomaly_analysis is not None
+    ):
         skipped = total_packets - len(metadata_records)
         print(f"Non-IP packets skipped: {skipped}")
 
@@ -413,12 +476,22 @@ def run_analysis(args, run_id: str) -> dict:
         print(
             generate_detection_report(
                 metadata_records,
-                alerts=alerts
+                alerts=alerts,
             )
         )
 
+    # Generate machine learning report
+    if anomaly_analysis is not None:
+        print()
+        print(generate_anomaly_report(anomaly_analysis))
+
     # Display individual packet details when no report is requested
-    if not args.analyze and not args.detect and args.report is None:
+    if (
+        not args.analyze
+        and not args.detect
+        and args.report is None
+        and anomaly_analysis is None
+    ):
         print("\nCaptured Packet Details:")
 
         for metadata in metadata_records:
@@ -429,7 +502,7 @@ def run_analysis(args, run_id: str) -> dict:
         if args.export_json is not None:
             path = export_json(
                 metadata_records,
-                args.export_json
+                args.export_json,
             )
 
             print(f"\nJSON export saved to: {path}")
@@ -437,7 +510,7 @@ def run_analysis(args, run_id: str) -> dict:
         if args.export_csv is not None:
             path = export_csv(
                 metadata_records,
-                args.export_csv
+                args.export_csv,
             )
 
             print(f"\nCSV export saved to: {path}")
@@ -457,11 +530,12 @@ def run_analysis(args, run_id: str) -> dict:
                 ),
                 packet_limit=args.count,
                 total_packets=total_packets,
+                anomaly_analysis=anomaly_analysis,
             )
 
             path = export_investigation_report(
                 report,
-                args.report
+                args.report,
             )
 
             print(f"\nInvestigation report saved to: {path}")
@@ -471,11 +545,19 @@ def run_analysis(args, run_id: str) -> dict:
         sys.exit(1)
 
     # Return operational statistics for structured logging
-    return {
+    summary = {
         "total_packets": total_packets,
         "ip_packets": len(metadata_records),
-        "alert_count": len(alerts) if alerts is not None else None,
+        "alert_count": (
+            len(alerts) if alerts is not None else None
+        ),
     }
+
+    if anomaly_analysis is not None:
+        summary["anomaly_count"] = anomaly_analysis["anomaly_count"]
+        summary["scored_windows"] = anomaly_analysis["scored_windows"]
+
+    return summary
 
 
 def main():

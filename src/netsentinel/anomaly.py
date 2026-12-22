@@ -2,7 +2,10 @@
 from dataclasses import dataclass
 from math import isfinite
 from sklearn.ensemble import IsolationForest
-from netsentinel.features import FEATURE_COLUMNS
+from netsentinel.features import (
+    FEATURE_COLUMNS,
+    extract_window_features,
+)
 
 MIN_BASELINE_WINDOWS = 30
 MAX_BASELINE_WINDOWS = 1000
@@ -121,3 +124,40 @@ def score_anomalies(
         })
 
     return results
+
+def analyze_behavior(
+    baseline_packets: list[dict],
+    target_packets: list[dict],
+    window_seconds: int = 10,
+) -> dict:
+    """Train and apply an anomaly detection model."""
+    baseline_features = extract_window_features(
+        baseline_packets,
+        window_seconds,
+    )
+
+    target_features = extract_window_features(
+        target_packets,
+        window_seconds,
+    )
+
+    model = train_anomaly_model(
+        baseline_features,
+        window_seconds,
+    )
+
+    results = score_anomalies(
+        model,
+        target_features,
+    )
+
+    return {
+        "model": "IsolationForest",
+        "baseline_windows": model.baseline_windows,
+        "window_seconds": model.window_seconds,
+        "scored_windows": len(results),
+        "anomaly_count": sum(
+            result["is_anomaly"] for result in results
+        ),
+        "results": results,
+    }
