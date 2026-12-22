@@ -1,5 +1,7 @@
 """Tests for anomaly model training."""
 import pytest
+import json
+from netsentinel.anomaly import score_anomalies
 from netsentinel.anomaly import (
     prepare_feature_matrix,
     train_anomaly_model,
@@ -83,3 +85,74 @@ def test_invalid_feature_values(overrides):
 
     with pytest.raises(ValueError):
         prepare_feature_matrix(records)
+
+def test_score_anomalies(monkeypatch):
+    model = train_anomaly_model(make_baseline())
+
+    records = [
+        make_feature(),
+        make_feature(),
+        make_feature(),
+    ]
+
+    monkeypatch.setattr(
+        model.estimator,
+        "decision_function",
+        lambda matrix: [-0.2, 0.0, 0.15],
+    )
+
+    results = score_anomalies(model, records)
+
+    assert len(results) == 3
+
+    assert results[0]["decision_score"] == -0.2
+    assert results[0]["is_anomaly"] is True
+
+    assert results[1]["is_anomaly"] is False
+    assert results[2]["is_anomaly"] is False
+
+    assert results[0]["src_ip"] == records[0]["src_ip"]
+    assert results[0]["features"]["packet_count"] == 10
+
+def test_score_empty_records():
+    model = train_anomaly_model(make_baseline())
+
+    assert score_anomalies(model, []) == []
+
+def test_score_inconsistent_window_size():
+    model = train_anomaly_model(make_baseline())
+
+    with pytest.raises(ValueError, match="Inconsistent"):
+        score_anomalies(
+            model,
+            [make_feature(window_seconds=5)],
+        )
+
+def test_score_with_trained_estimator():
+    model = train_anomaly_model(make_baseline())
+
+    records = [
+        make_feature(),
+        make_feature(
+            packet_count=100,
+            syn_ratio=1.0,
+            average_packet_size=54.0,
+        ),
+    ]
+
+    results = score_anomalies(model, records)
+
+    matrix = prepare_feature_matrix(records)
+    predictions = model.estimator.predict(matrix)
+
+    assert len(results) == 2
+
+    assert [
+        result["is_anomaly"]
+        for result in results
+    ] == [
+        int(prediction) == -1
+        for prediction in predictions
+    ]
+
+    assert json.loads(json.dumps(results)) == results

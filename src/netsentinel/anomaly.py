@@ -86,3 +86,38 @@ def train_anomaly_model(
         window_seconds=window_seconds,
         baseline_windows=baseline_count,
     )
+
+def score_anomalies(
+    model: AnomalyModel,
+    records: list[dict],
+) -> list[dict]:
+    """Score behavioral windows using a trained anomaly model."""
+
+    if not records:
+        return []
+
+    matrix = prepare_feature_matrix(
+        records,
+        model.window_seconds,
+    )
+
+    scores = model.estimator.decision_function(matrix)
+
+    results = []
+
+    for record, score in zip(records, scores, strict=True):
+        decision_score = float(score)
+
+        results.append({
+            "src_ip": record["src_ip"],
+            "window_start": record["window_start"],
+            "window_seconds": record["window_seconds"],
+            "decision_score": decision_score,
+            "is_anomaly": decision_score < 0,
+            "features": {
+                column: record[column]
+                for column in FEATURE_COLUMNS
+            },
+        })
+
+    return results
