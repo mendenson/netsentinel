@@ -344,6 +344,7 @@ def test_failed_execution_log(tmp_path, monkeypatch):
         ("--log-file", "run.jsonl"),
     ]
 )
+
 def test_prevent_report_and_log_overwrite(
     tmp_path, synthetic_packets, monkeypatch,
     argument, filename,
@@ -369,3 +370,176 @@ def test_prevent_report_and_log_overwrite(
 
     assert error.value.code == 1
     assert output_path.read_text() == "existing content"
+
+@pytest.fixture
+def ml_baseline_path(tmp_path, synthetic_packets):
+    path = tmp_path / "baseline.pcap"
+    packets = []
+
+    for window in range(40):
+        for index in range(1 + window % 3):
+            packet = synthetic_packets[0].copy()
+
+            packet[TCP].dport = 443 + index
+            packet.time = 1704066600 + window * 10 + index / 10
+
+            packets.append(packet)
+
+    wrpcap(str(path), packets)
+
+    return path
+
+@pytest.mark.parametrize("hybrid", [False, True])
+def test_ml_cli_integration(
+    tmp_path,
+    synthetic_packets,
+    ml_baseline_path,
+    monkeypatch,
+    capsys,
+    hybrid,
+):
+    target_path = tmp_path / "target.pcap"
+    report_path = tmp_path / "hybrid.json"
+    log_path = tmp_path / "hybrid.jsonl"
+
+    packets = []
+
+    for index in range(12):
+        packet = synthetic_packets[0].copy()
+        packet[TCP].dport = 443 + index
+        packets.append(packet)
+
+    wrpcap(str(target_path), packets)
+
+    arguments = [
+        "netsentinel",
+        "--read", str(target_path),
+        "--baseline", str(ml_baseline_path),
+    ]
+
+    if hybrid:
+        arguments.extend([
+            "--detect",
+            "--report", str(report_path),
+            "--log-file", str(log_path),
+        ])
+
+    monkeypatch.setattr(sys, "argv", arguments)
+
+    capture.main()
+
+    output = capsys.readouterr()
+
+    assert "ML Anomaly Detection Report" in output.out
+    assert "Baseline windows: 40" in output.out
+    assert "Windows analyzed: 1" in output.out
+    assert "Captured Packet Details:" not in output.out
+    assert output.err == ""
+
+    if hybrid:
+        assert "Threat Detection Report" in output.out
+
+        report = json.loads(
+            report_path.read_text(encoding="utf-8")
+        )
+
+        assert report["schema_version"] == 2
+        assert report["alert_count"] == 1
+        assert report["alerts"][0]["rule_id"] == "NS-001"
+
+        ml = report["anomaly_analysis"]
+
+        assert ml["model"] == "IsolationForest"
+        assert ml["baseline_windows"] == 40
+        assert ml["scored_windows"] == 1
+
+        assert ml["anomaly_count"] == sum(
+            result["is_anomaly"]
+            for result in ml["results"]
+        )
+
+        events = [
+            json.loads(line)
+            for line in log_path.read_text(
+                encoding="utf-8"
+            ).splitlines()
+        ]
+
+        assert events[-1]["event"] == "run_completed"
+        assert events[-1]["details"]["anomaly_count"] == (
+            ml["anomaly_count"]
+        )
+
+        assert "synthetic_private_payload" not in (
+            report_path.read_text(encoding="utf-8")
+        )
+
+    else:
+        assert "Threat Detection Report" not in output.out
+
+@pytest.mark.parametrize(
+    "scenario",
+    ["missing", "same", "insufficient"],
+)
+def test_invalid_ml_baseline(
+    tmp_path,
+    synthetic_packets,
+    monkeypatch,
+    capsys,
+    scenario,
+):
+    target = tmp_path / "target.pcap"
+    baseline = tmp_path / "baseline.pcap"
+
+    wrpcap(str(target), synthetic_packets)
+
+    if scenario == "same":
+        baseline = target
+
+    elif scenario == "insufficient":
+        wrpcap(str(baseline), synthetic_packets)
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "netsentinel",
+            "--read", str(target),
+            "--baseline", str(baseline),
+        ],
+    )
+
+    with pytest.raises(SystemExit) as error:
+        capture.main()
+
+    assert error.value.code == 1
+    assert "ML analysis error:" in capsys.readouterr().err
+
+def test_ml_empty_target(
+    tmp_path,
+    synthetic_packets,
+    ml_baseline_path,
+    monkeypatch,
+    capsys,
+):
+    target_path = tmp_path / "empty.pcap"
+
+    wrpcap(str(target_path), [synthetic_packets[1]])
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "netsentinel",
+            "--read", str(target_path),
+            "--baseline", str(ml_baseline_path),
+        ],
+    )
+
+    capture.main()
+
+    output = capsys.readouterr()
+
+    assert "Windows analyzed: 0" in output.out
+    assert "Anomalies detected: 0" in output.out
+    assert output.err == ""

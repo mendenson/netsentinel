@@ -4,13 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "netsentinel"
-version = "0.4.0"
+version = "0.5.0"
 description = "A modular network traffic monitoring and security analysis toolkit."
 readme = "README.md"
 requires-python = ">=3.12"
 
 dependencies = [
-	"scapy==2.8.0"
+	"scapy==2.8.0",
+    "scikit-learn==1.10.0"
 ]
 
 [tool.setuptools.packages.find]
