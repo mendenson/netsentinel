@@ -351,3 +351,224 @@ def test_dashboard_capture_without_ports(
         info.value == "No destination ports available."
         for info in app.info
     )
+
+@pytest.mark.parametrize(
+    "destinations, ports, rule_id, evidence_key, expected",
+    [
+        (
+            ["192.0.2.20"] * 12,
+            list(range(20, 32)),
+            "NS-001",
+            "distinct_ports",
+            12,
+        ),
+        (
+            ["192.0.2.20"] * 100,
+            [443] * 100,
+            "NS-002",
+            "packet_count",
+            100,
+        ),
+        (
+            [
+                f"192.0.2.{i}"
+                for i in range(20, 32)
+            ],
+            [443] * 12,
+            "NS-003",
+            "distinct_hosts",
+            12,
+        ),
+    ],
+)
+
+def test_dashboard_rule_based_detection(
+    app,
+    tmp_path,
+    destinations,
+    ports,
+    rule_id,
+    evidence_key,
+    expected,
+):
+    packets = []
+
+    for destination, port in zip(
+        destinations, ports
+    ):
+        packet = (
+            Ether()
+            / IP(
+                src="192.0.2.10",
+                dst=destination,
+            )
+            / TCP(
+                sport=49152,
+                dport=port,
+                flags="S",
+            )
+        )
+
+        packet.time = 1704067200.0
+
+        packets.append(packet)
+
+    path = tmp_path / "detection.pcap"
+
+    wrpcap(str(path), packets)
+
+    upload_capture(
+        app,
+        path.name,
+        path.read_bytes(),
+    )
+
+    analyze_capture(app)
+
+    assert not app.exception
+    assert not app.error
+
+    alerts = app.session_state[
+        "capture_result"
+    ]["alerts"]
+
+    assert len(alerts) == 1
+    assert alerts[0]["rule_id"] == rule_id
+    assert alerts[0][evidence_key] == expected
+
+    assert any(
+        rule_id in element.value
+        for element in app.markdown
+    )
+
+    assert any(
+        element.value == "## :orange[1]"
+        for element in app.markdown
+    )
+
+def test_dashboard_detection_independent_of_filters(
+    app,
+    tmp_path,
+):
+    packets = []
+
+    for port in range(20, 32):
+        packet = (
+            Ether()
+            / IP(
+                src="192.0.2.10",
+                dst="192.0.2.20",
+            )
+            / TCP(
+                sport=49152,
+                dport=port,
+                flags="S",
+            )
+        )
+
+        packet.time = 1704067200.0
+
+        packets.append(packet)
+
+    normal_packet = (
+        Ether()
+        / IP(
+            src="192.0.2.11",
+            dst="192.0.2.20",
+        )
+        / TCP(
+            sport=49152,
+            dport=443,
+            flags="S",
+        )
+    )
+
+    normal_packet.time = 1704067200.0
+
+    packets.append(normal_packet)
+
+    path = tmp_path / "filters-detection.pcap"
+
+    wrpcap(str(path), packets)
+
+    upload_capture(
+        app,
+        path.name,
+        path.read_bytes(),
+    )
+
+    analyze_capture(app)
+
+    original_alerts = app.session_state[
+        "capture_result"
+    ]["alerts"]
+
+    assert len(original_alerts) == 1
+
+    app.multiselect(
+        key="filter_destination_ports"
+    ).set_value([22]).run()
+
+    assert not app.exception
+    assert len(app.dataframe[0].value) == 1
+
+    assert app.session_state[
+        "capture_result"
+    ]["alerts"] == original_alerts
+
+    app.multiselect(
+        key="filter_source_ips"
+    ).set_value(["192.0.2.11"]).run()
+
+    assert not app.exception
+    assert len(app.dataframe) == 0
+
+    assert app.session_state[
+        "capture_result"
+    ]["alerts"] == original_alerts
+
+    assert any(
+        element.value == "## :orange[1]"
+        for element in app.markdown
+    )
+
+    assert any(
+        "NS-001" in element.value
+        for element in app.markdown
+    )
+
+def test_dashboard_no_threats(
+    app,
+    synthetic_packets,
+    tmp_path,
+):
+    path = tmp_path / "normal.pcap"
+
+    wrpcap(str(path), synthetic_packets)
+
+    upload_capture(
+        app,
+        path.name,
+        path.read_bytes(),
+    )
+
+    analyze_capture(app)
+
+    assert not app.exception
+    assert not app.error
+
+    assert app.session_state[
+        "capture_result"
+    ]["alerts"] == []
+
+    assert any(
+        element.value == "## :green[0]"
+        for element in app.markdown
+    )
+
+    assert any(
+        info.value == (
+            "No suspicious patterns detected."
+        )
+        for info in app.info
+    )

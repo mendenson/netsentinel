@@ -1,6 +1,7 @@
 """Interactive dashboard for offline network investigations."""
 import struct
 import streamlit as st
+from netsentinel.detection import detect_threats
 from netsentinel.capture import (
     MAX_PACKET_COUNT,
     MAX_CAPTURE_FILE_SIZE,
@@ -250,6 +251,114 @@ def render_traffic_overview(records: list[dict]):
         height=250,
     )
 
+def render_rule_based_detection(
+    records: list[dict],
+    alerts: list[dict],
+):
+    """Render rule-based threat detection results."""
+
+    st.subheader("Rule-Based Threat Detection")
+
+    st.caption(
+        "Detection is performed on the complete "
+        "processed capture, independently of traffic filters."
+    )
+
+    col1, col2 = st.columns(2)
+
+    col1.caption("Packets inspected")
+    col1.markdown(f"## {len(records)}")
+
+    col2.caption("Alerts generated")
+
+    if alerts:
+        col2.markdown(f"## :orange[{len(alerts)}]")
+    else:
+        col2.markdown("## :green[0]")
+
+    severity_colors = {
+        "LOW": "blue",
+        "MEDIUM": "orange",
+        "HIGH": "red",
+        "CRITICAL": "red",
+    }
+
+    if not alerts:
+        st.info("No suspicious patterns detected.")
+
+    for alert in alerts:
+        severity = alert["severity"]
+        rule_id = alert["rule_id"]
+        alert_type = alert["type"]
+
+        color = severity_colors.get(severity, "gray")
+
+        with st.container(border=True):
+
+            st.markdown(
+                f":{color}-badge[{severity}] "
+                f"**{rule_id}**"
+            )
+
+            st.markdown(f"#### {alert_type}")
+
+            st.divider()
+
+            fields = {
+                "src_ip": "Source IP",
+                "dst_ip": "Destination IP",
+                "dst_port": "Destination port",
+                "distinct_ports": "Distinct ports",
+                "distinct_hosts": "Distinct hosts",
+                "packet_count": "Packet count",
+                "threshold": "Detection threshold",
+                "window_seconds": "Window duration (s)",
+                "window_start": "Window start (UTC)",
+            }
+
+            details = [
+                (label, alert[key])
+                for key, label in fields.items()
+                if key in alert
+            ]
+
+            for index in range(0, len(details), 2):
+
+                columns = st.columns(2)
+
+                for column, (label, value) in zip(
+                    columns,
+                    details[index:index + 2],
+                ):
+                    column.caption(label)
+                    column.text(str(value))
+
+            if "destination_ports" in alert:
+                st.divider()
+                st.caption("Destination ports")
+
+                ports = " ".join(
+                    f":blue-badge[{port}]"
+                    for port in alert["destination_ports"]
+                )
+
+                st.markdown(ports)
+
+            if "destination_ips" in alert:
+                st.divider()
+                st.caption("Destination IPs")
+
+                st.text(
+                    ", ".join(
+                        alert["destination_ips"]
+                    )
+                )
+
+    st.caption(
+        "Alerts indicate potential threats, "
+        "not confirmed attacks."
+    )
+
 def main():
     """Render the NetSentinel dashboard."""
     st.set_page_config(
@@ -302,6 +411,7 @@ def main():
                     uploaded_file.getvalue(),
                     count=packet_limit,
                 )
+                alerts = detect_threats(records)
 
         except (
             ValueError,
@@ -321,6 +431,7 @@ def main():
             "total_packets": total_packets,
             "records": records,
             "packet_limit": packet_limit,
+            "alerts": alerts,
         }
 
     result = st.session_state.get("capture_result")
@@ -353,6 +464,11 @@ def main():
     if not records:
         st.info("No IP packets found in this capture.")
         return
+
+    render_rule_based_detection(
+        records,
+        result["alerts"],
+    )
 
     filtered_records = render_traffic_filters(records)
 
