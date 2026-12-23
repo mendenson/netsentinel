@@ -36,7 +36,7 @@ jobs:
       - name: Run tests and coverage
         run: |
           python -m pytest -v \
-            --cov=netsentinel \
+            --cov=src/netsentinel \
             --cov-branch \
             --cov-report=term-missing \
             --cov-fail-under=90
