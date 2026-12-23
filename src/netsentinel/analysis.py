@@ -69,7 +69,6 @@ def traffic_volume_by(
 
     return dict(byte_counts)
 
-
 def build_flow_key(packet: dict) -> FlowKey:
     """Build a directional flow key from packet metadata."""
 
@@ -80,7 +79,6 @@ def build_flow_key(packet: dict) -> FlowKey:
         packet["dst_port"],
         packet["protocol_number"]
     )
-
 
 def aggregate_flows(
     packets: list[dict]
@@ -102,7 +100,6 @@ def aggregate_flows(
         flows[flow_key]["total_bytes"] += packet["packet_size"]
 
     return flows
-
 
 def aggregate_time_windows(
     packets: list[dict],
@@ -145,3 +142,54 @@ def aggregate_time_windows(
         windows[window_start]["total_bytes"] += packet["packet_size"]
 
     return dict(sorted(windows.items()))
+
+def count_destination_ports(
+    packets: list[dict],
+) -> dict[str, int]:
+    """Count destination ports by transport protocol."""
+
+    counts = Counter()
+
+    for packet in packets:
+        port = packet["dst_port"]
+
+        if port is not None:
+            key = f"{packet['protocol']}/{port}"
+            counts[key] += 1
+
+    return dict(counts) 
+
+def filter_packets(
+    packets: list[dict],
+    *,
+    protocols: list[str] | None = None,
+    source_ips: list[str] | None = None,
+    destination_ips: list[str] | None = None,
+    destination_ports: list[int] | None = None,
+) -> list[dict]:
+    """Filter packet metadata without modifying the original records."""
+
+    protocols = set(protocols or [])
+    source_ips = set(source_ips or [])
+    destination_ips = set(destination_ips or [])
+    destination_ports = set(destination_ports or [])
+
+    return [
+        packet
+        for packet in packets
+        if (
+            (not protocols or packet["protocol"] in protocols)
+            and (
+                not source_ips
+                or packet["src_ip"] in source_ips
+            )
+            and (
+                not destination_ips
+                or packet["dst_ip"] in destination_ips
+            )
+            and (
+                not destination_ports
+                or packet["dst_port"] in destination_ports
+            )
+        )
+    ]

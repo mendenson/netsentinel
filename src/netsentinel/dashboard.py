@@ -6,11 +6,249 @@ from netsentinel.capture import (
     MAX_CAPTURE_FILE_SIZE,
     read_capture_bytes,
 )
+from netsentinel.analysis import (
+    count_protocols,
+    count_endpoints,
+    top_endpoints,
+    packet_size_statistics,
+    aggregate_flows,
+    aggregate_time_windows,
+    count_destination_ports,
+    filter_packets,
+)
+
+def clear_traffic_filters():
+    """Reset every traffic filter."""
+
+    for key in (
+        "filter_protocols",
+        "filter_source_ips",
+        "filter_destination_ips",
+        "filter_destination_ports",
+    ):
+        st.session_state[key] = []
 
 def clear_capture_result():
-    """Remove previous results when capture settings change."""
+    """Remove previous results and filters."""
 
     st.session_state.pop("capture_result", None)
+    clear_traffic_filters()
+
+def render_traffic_filters(
+    records: list[dict],
+) -> list[dict]:
+    """Render widgets and return filtered packet metadata."""
+
+    st.subheader("Traffic Filters")
+
+    col1, col2 = st.columns(2)
+
+    protocols = col1.multiselect(
+        "Protocols",
+        options=sorted({
+            record["protocol"] for record in records
+        }),
+        key="filter_protocols",
+    )
+
+    source_ips = col2.multiselect(
+        "Source IPs",
+        options=sorted({
+            record["src_ip"] for record in records
+        }),
+        key="filter_source_ips",
+    )
+
+    col3, col4 = st.columns(2)
+
+    destination_ips = col3.multiselect(
+        "Destination IPs",
+        options=sorted({
+            record["dst_ip"] for record in records
+        }),
+        key="filter_destination_ips",
+    )
+
+    destination_ports = col4.multiselect(
+        "Destination ports",
+        options=sorted({
+            record["dst_port"]
+            for record in records
+            if record["dst_port"] is not None
+        }),
+        key="filter_destination_ports",
+    )
+
+    st.button(
+        "Clear filters",
+        key="clear_traffic_filters",
+        on_click=clear_traffic_filters,
+    )
+
+    filtered_records = filter_packets(
+        records,
+        protocols=protocols,
+        source_ips=source_ips,
+        destination_ips=destination_ips,
+        destination_ports=destination_ports,
+    )
+
+    st.caption(
+        f"Showing {len(filtered_records)} "
+        f"of {len(records)} IP packets."
+    )
+
+    return filtered_records
+
+def render_traffic_overview(records: list[dict]):
+    """Render interactive network traffic statistics."""
+    sizes = packet_size_statistics(records)
+    protocols = count_protocols(records)
+    endpoints = count_endpoints(records)
+    flows = aggregate_flows(records)
+
+    st.subheader("Traffic Overview")
+
+    col1, col2, col3, col4 = st.columns(4)
+
+    col1.metric(
+        "Captured IP bytes",
+        sizes["total_bytes"],
+    )
+
+    col2.metric(
+        "Unique source IPs",
+        len(endpoints["source"]),
+    )
+
+    col3.metric(
+        "Unique destination IPs",
+        len(endpoints["destination"]),
+    )
+
+    col4.metric(
+        "Directional flows",
+        len(flows),
+    )
+
+    # Protocol distribution
+    st.subheader("Protocol Distribution")
+
+    st.bar_chart(
+        {
+            "Protocol": list(protocols),
+            "Packets": list(protocols.values()),
+        },
+        x="Protocol",
+        y="Packets",
+        color="#38BDF8",
+        height=250,
+    )
+
+    # Endpoint rankings
+    source_rank = top_endpoints(endpoints["source"])
+    destination_rank = top_endpoints(
+        endpoints["destination"]
+    )
+
+    source_col, destination_col = st.columns(2)
+
+    with source_col:
+        st.subheader("Top Source Endpoints")
+
+        st.bar_chart(
+            [
+                {
+                    "IP address": address,
+                    "Packets": count,
+                }
+                for address, count in source_rank
+            ],
+            x="IP address",
+            y="Packets",
+            horizontal=True,
+            sort="-Packets",
+            color="#38BDF8",
+            height=250,
+        )
+
+    with destination_col:
+        st.subheader("Top Destination Endpoints")
+
+        st.bar_chart(
+            [
+                {
+                    "IP address": address,
+                    "Packets": count,
+                }
+                for address, count in destination_rank
+            ],
+            x="IP address",
+            y="Packets",
+            horizontal=True,
+            sort="-Packets",
+            color="#14B8A6",
+            height=250,
+        )
+
+    # Destination port distribution
+    st.subheader("Top Destination Ports")
+
+    port_counts = count_destination_ports(records)
+
+    if port_counts:
+        port_rank = top_endpoints(
+            port_counts,
+            limit=10,
+        )
+
+        st.bar_chart(
+            [
+                {
+                    "Destination port": port,
+                    "Packets": count,
+                }
+                for port, count in port_rank
+            ],
+            x="Destination port",
+            y="Packets",
+            horizontal=True,
+            sort="-Packets",
+            color="#818CF8",
+            height=300,
+        )
+    else:
+        st.info("No destination ports available.")
+
+    # Time-window analysis
+    st.subheader("Traffic Timeline")
+
+    window_seconds = 5
+
+    windows = aggregate_time_windows(
+        records,
+        window_seconds=window_seconds,
+    )
+
+    st.caption(
+        "Five-second windows relative to the earliest "
+        "displayed IP packet. Only occupied windows "
+        "are shown."
+    )
+
+    st.bar_chart(
+        [
+            {
+                "Window start (s)": start,
+                "Packets": stats["packet_count"],
+            }
+            for start, stats in windows.items()
+        ],
+        x="Window start (s)",
+        y="Packets",
+        color="#38BDF8",
+        height=250,
+    )
 
 def main():
     """Render the NetSentinel dashboard."""
@@ -112,15 +350,24 @@ def main():
             "Additional packets may exist in the capture."
         )
 
+    if not records:
+        st.info("No IP packets found in this capture.")
+        return
+
+    filtered_records = render_traffic_filters(records)
+
+    if not filtered_records:
+        st.info("No IP packets match the selected filters.")
+        return
+
+    render_traffic_overview(filtered_records)
+
     st.subheader("Packet Metadata")
 
-    if records:
-        st.dataframe(
-            records,
-            hide_index=True,
-        )
-    else:
-        st.info("No IP packets found in this capture.")
+    st.dataframe(
+        filtered_records,
+        hide_index=True,
+    )
 
 if __name__ == "__main__":
     main()

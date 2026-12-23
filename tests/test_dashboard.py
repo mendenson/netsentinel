@@ -1,7 +1,7 @@
 """Tests for the interactive NetSentinel dashboard."""
 from pathlib import Path
 import pytest
-from scapy.all import Ether, IP, TCP, ARP, Raw
+from scapy.all import Ether, IP, ICMP, TCP, ARP, Raw
 from scapy.utils import wrpcap, wrpcapng
 pytest.importorskip("streamlit")
 from streamlit.testing.v1 import AppTest
@@ -75,7 +75,13 @@ def test_dashboard_capture_upload(
     assert not app.error
 
     assert [str(metric.value) for metric in app.metric] == [
-        "2", "1", "1"
+        "2",
+        "1",
+        "1",
+        str(len(synthetic_packets[0])),
+        "1",
+        "1",
+        "1",
     ]
 
     records = app.session_state["capture_result"]["records"]
@@ -95,7 +101,7 @@ def test_dashboard_packet_limit(
     upload_capture(app, path.name, path.read_bytes())
     analyze_capture(app)
 
-    assert len(app.metric) == 3
+    assert len(app.metric) == 7
 
     app.number_input(key="packet_limit").set_value(1).run()
 
@@ -106,7 +112,13 @@ def test_dashboard_packet_limit(
     assert not app.exception
 
     assert [str(metric.value) for metric in app.metric] == [
-        "1", "1", "0"
+        "1",
+        "1",
+        "0",
+        str(len(synthetic_packets[0])),
+        "1",
+        "1",
+        "1",
     ]
 
     assert len(app.warning) == 1
@@ -155,7 +167,7 @@ def test_dashboard_remove_capture(
     upload_capture(app, path.name, path.read_bytes())
     analyze_capture(app)
 
-    assert len(app.metric) == 3
+    assert len(app.metric) == 7
 
     app.file_uploader(key="capture_file").clear()
     app.run()
@@ -173,7 +185,7 @@ def test_dashboard_replace_capture(
     upload_capture(app, path.name, path.read_bytes())
     analyze_capture(app)
 
-    assert len(app.metric) == 3
+    assert len(app.metric) == 7
 
     upload_capture(
         app,
@@ -188,3 +200,154 @@ def test_dashboard_replace_capture(
 
     assert len(app.error) == 1
     assert len(app.metric) == 0
+
+def test_dashboard_traffic_filters(
+    app,
+    synthetic_packets,
+    tmp_path,
+):
+    first = synthetic_packets[0]
+    second = first.copy()
+
+    second[IP].src = "192.0.2.11"
+    second[TCP].dport = 80
+
+    path = tmp_path / "filters.pcap"
+
+    wrpcap(
+        str(path),
+        [first, second, synthetic_packets[1]],
+    )
+
+    upload_capture(app, path.name, path.read_bytes())
+    analyze_capture(app)
+
+    assert not app.exception
+
+    assert [m.value for m in app.metric[:3]] == [
+        "3", "2", "1"
+    ]
+
+    assert len(app.dataframe[0].value) == 2
+
+    app.multiselect(
+        key="filter_destination_ports"
+    ).set_value([443]).run()
+
+    assert not app.exception
+
+    assert [m.value for m in app.metric[:3]] == [
+        "3", "2", "1"
+    ]
+
+    assert app.dataframe[0].value[
+        "dst_port"
+    ].tolist() == [443]
+
+    app.multiselect(
+        key="filter_source_ips"
+    ).set_value(["192.0.2.11"]).run()
+
+    assert not app.exception
+    assert len(app.metric) == 3
+    assert len(app.dataframe) == 0
+
+    assert any(
+        info.value == (
+            "No IP packets match the selected filters."
+        )
+        for info in app.info
+    )
+
+    app.button(
+        key="clear_traffic_filters"
+    ).click().run()
+
+    assert not app.exception
+    assert len(app.metric) == 7
+    assert len(app.dataframe[0].value) == 2
+
+    assert app.multiselect(
+        key="filter_destination_ports"
+    ).value == []
+
+    assert app.multiselect(
+        key="filter_source_ips"
+    ).value == []
+
+def test_dashboard_filters_reset_on_new_capture(
+    app,
+    synthetic_packets,
+    tmp_path,
+):
+    first_path = tmp_path / "first.pcap"
+
+    wrpcap(str(first_path), synthetic_packets)
+
+    upload_capture(
+        app,
+        first_path.name,
+        first_path.read_bytes(),
+    )
+
+    analyze_capture(app)
+
+    app.multiselect(
+        key="filter_destination_ports"
+    ).set_value([443]).run()
+
+    second = synthetic_packets[0].copy()
+    second[TCP].dport = 8080
+
+    second_path = tmp_path / "second.pcap"
+
+    wrpcap(str(second_path), [second])
+
+    upload_capture(
+        app,
+        second_path.name,
+        second_path.read_bytes(),
+    )
+
+    analyze_capture(app)
+
+    assert not app.exception
+
+    assert app.multiselect(
+        key="filter_destination_ports"
+    ).value == []
+
+    assert app.dataframe[0].value[
+        "dst_port"
+    ].tolist() == [8080]
+
+def test_dashboard_capture_without_ports(
+    app,
+    tmp_path,
+):
+    packet = (
+        Ether()
+        / IP(
+            src="192.0.2.10",
+            dst="192.0.2.20",
+        )
+        / ICMP()
+    )
+
+    packet.time = 1704067200.0
+
+    path = tmp_path / "icmp.pcap"
+
+    wrpcap(str(path), [packet])
+
+    upload_capture(app, path.name, path.read_bytes())
+    analyze_capture(app)
+
+    assert not app.exception
+
+    assert len(app.dataframe[0].value) == 1
+
+    assert any(
+        info.value == "No destination ports available."
+        for info in app.info
+    )
