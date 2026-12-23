@@ -1,34 +1,27 @@
 # NetSentinel
 
-A modular Python-based network security monitoring, traffic analysis,
-and rule-based threat detection toolkit with offline PCAP analysis
-and structured investigation reporting.
+A modular Python-based defensive cybersecurity toolkit for network traffic monitoring, rule-based threat detection, machine learning anomaly detection, and offline security investigations.
 
 ![Python](https://img.shields.io/badge/Python-3.12%2B-blue)
 ![Platform](https://img.shields.io/badge/Platform-Linux%20%2F%20Windows%20offline-lightgrey)
 [![Release](https://img.shields.io/github/v/release/mendenson/netsentinel?label=Release)](https://github.com/mendenson/netsentinel/releases/latest)
 ![License](https://img.shields.io/badge/License-MIT-green)
 [![NetSentinel CI](https://github.com/mendenson/netsentinel/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mendenson/netsentinel/actions/workflows/ci.yml)
-![Coverage](https://img.shields.io/badge/v0.4.0%20Coverage-99.04%25-brightgreen)
-![Tests](https://img.shields.io/badge/v0.4.0%20Tests-175%20passed-brightgreen)
+[![Coverage](https://img.shields.io/badge/v0.5.0%20Coverage-98.86%25-brightgreen)](https://github.com/mendenson/netsentinel/actions/runs/51263063154)
+[![Tests](https://img.shields.io/badge/v0.5.0%20Tests-206%20passed-brightgreen)](https://github.com/mendenson/netsentinel/actions/runs/51263063154)
 
 ## Overview
 
-NetSentinel is a defensive cybersecurity toolkit designed for
-network visibility, traffic analysis, and the identification
-of potentially suspicious network activity.
+NetSentinel combines network visibility, statistical traffic analysis, rule-based detection, and unsupervised machine learning through a unified command-line interface.
 
-It combines live packet capture, offline capture analysis,
-statistical aggregation, rule-based detection, and structured
-reporting through a unified command-line interface.
-
-Designed for:
+The project is designed for:
 
 - Cybersecurity laboratories
 - Authorized network monitoring
 - Network troubleshooting
-- Foundational SOC analysis workflows
+- Foundational SOC analyst workflows
 - Offline network security investigations
+- Behavioral anomaly detection experiments
 
 ## Features
 
@@ -36,7 +29,7 @@ Designed for:
 
 - Network interface discovery
 - Configurable live packet capture
-- Offline PCAP and PCAPNG analysis
+- Offline PCAP and PCAPNG processing
 - IPv4 and basic IPv6 support
 - TCP, UDP, ICMP, and ICMPv6 identification
 - Structured packet metadata extraction
@@ -52,7 +45,7 @@ Designed for:
 - Directional network flow aggregation
 - Time-window analysis
 
-### Threat Detection
+### Rule-Based Threat Detection
 
 | Rule | Detection | Default Threshold | Window |
 |---|---|---|---|
@@ -60,30 +53,60 @@ Designed for:
 | NS-002 | Traffic burst | 100 packets | 1 second |
 | NS-003 | Horizontal TCP port scan | 10 distinct hosts | 10 seconds |
 
-Detection alerts include rule identifiers, severity levels,
-timestamps, thresholds, and supporting evidence.
+Alerts include rule identifiers, severity levels, timestamps, thresholds, and supporting evidence.
 
-Alerts represent potentially suspicious patterns,
-not confirmed security incidents.
+Alerts represent potentially suspicious behavior, not confirmed attacks.
+
+### Machine Learning Anomaly Detection
+
+NetSentinel uses an unsupervised Isolation Forest model trained locally on reference network traffic.
+
+Implemented capabilities:
+
+- Behavioral feature extraction per source IP and 10-second window
+- Baseline feature validation
+- In-memory model training
+- Independent target traffic classification
+- Anomaly decision scores
+- Structured behavioral evidence
+- Hybrid rule-based and ML investigation reports
+
+The model uses five behavioral features:
+
+| Feature | Description |
+|---|---|
+| Packet count | Number of packet observations |
+| Unique destination IPs | Destination host diversity |
+| Unique destination ports | Destination port diversity |
+| SYN ratio | Proportion of TCP SYN packets without ACK |
+| Average packet size | Mean captured packet size |
+
+The Isolation Forest uses 100 trees, a fixed random state, and automatic contamination handling.
+
+Negative decision scores indicate anomalous observations. Scores are not attack probabilities.
+
+No external AI service or serialized model file is required.
 
 ### Reporting and Export
 
-- Human-readable traffic and detection reports
-- JSON and CSV packet metadata export
+- Human-readable traffic analysis reports
+- Rule-based threat detection reports
+- Machine learning anomaly reports
+- JSON and CSV metadata export
 - Structured JSON investigation reports
 - JSON Lines operational logging
-- Run identifiers for report and log correlation
-- Execution status and packet statistics
+- Run identifiers for execution correlation
 - Protection against accidental file overwriting
 
 ### Security and Privacy
 
-- Metadata-only retention
-- Sensitive payload exclusion
+- Metadata-only processing and retention by the application
+- Sensitive payload exclusion from metadata exports
 - Bounded capture resources
 - Capture file signature validation
 - Command-line input validation
 - Runtime exception handling
+- Separate baseline and target capture files
 - Automated privacy regression testing
 - Dependency vulnerability auditing
 - Static security analysis
@@ -96,25 +119,39 @@ flowchart TD
     A[Command-Line Interface] --> B[Input Validation]
     B --> C[Live Packet Capture]
     B --> D[Offline PCAP Reader]
+
     C --> E[Metadata Extraction]
     D --> E
+
     E --> F[Structured Metadata]
+
     F --> G[Traffic Analysis]
-    F --> H[Threat Detection]
+    F --> H[Rule-Based Detection]
     F --> I[Metadata Export]
-    G --> J[Investigation Reporting]
-    H --> J
-    J --> K[Console and JSON Reports]
-    I --> L[JSON and CSV Files]
-    A --> M[Operational Logging]
-    M --> N[JSONL Events]
-    A -. Shared Run ID .-> J
-    A -. Shared Run ID .-> M
+    F --> J[Target Behavioral Features]
+
+    K[Reference PCAP or PCAPNG] --> L[Baseline Metadata]
+    L --> M[Baseline Features]
+    M --> N[Isolation Forest Training]
+
+    N --> O[Anomaly Scoring]
+    J --> O
+
+    G --> P[Investigation Reporting]
+    H --> P
+    O --> P
+
+    P --> Q[Console and JSON Reports]
+    I --> R[JSON and CSV Files]
+
+    A --> S[Operational Logging]
+    S --> T[JSONL Events]
+
+    A -. Shared Run ID .-> P
+    A -. Shared Run ID .-> S
 ```
 
-The modular architecture separates data acquisition,
-metadata processing, analysis, detection, reporting,
-and operational logging into independently testable components.
+The modular architecture separates data acquisition, metadata processing, statistical analysis, rule-based detection, machine learning, reporting, and operational logging.
 
 ## Technology Stack
 
@@ -122,6 +159,7 @@ and operational logging into independently testable components.
 |---|---|
 | Python 3.12+ | Core application |
 | Scapy | Packet capture and processing |
+| scikit-learn | Isolation Forest anomaly detection |
 | argparse | Command-line interface |
 | JSON, CSV | Structured data exchange |
 | UUID | Execution correlation |
@@ -183,26 +221,30 @@ python -m netsentinel.capture --help
 Linux example:
 
 ```bash
-sudo .venv/bin/python -m netsentinel.capture \
-    --interface lo \
-    --count 1000 \
-    --timeout 30 \
-    --analyze --detect
+sudo .venv/bin/python -m netsentinel.capture --interface lo --count 1000 --timeout 30 --analyze --detect
 ```
 
-### Offline Capture Analysis
+### Offline Traffic Analysis
 
 ```bash
 python -m netsentinel.capture --read sample.pcap --analyze --detect
 ```
 
-Replace `sample.pcap` with an existing, authorized capture file.
+### Machine Learning Anomaly Detection
 
-PCAPNG files are also supported.
+```bash
+python -m netsentinel.capture --read sample.pcap --baseline reference.pcap
+```
 
-### Complete Investigation Workflow
+The baseline must contain between 30 and 1,000 behavioral windows with varied observations.
 
-Create a local output directory before exporting files.
+The baseline and target must be separate capture files. Use trusted and representative reference traffic.
+
+The baseline reader processes a maximum of 1,000 packet observations, independently of the target packet limit.
+
+### Complete Hybrid Investigation
+
+Create a local output directory:
 
 Linux:
 
@@ -216,11 +258,13 @@ Windows PowerShell:
 New-Item -ItemType Directory -Force exports
 ```
 
-Run the complete investigation:
+Run the investigation:
 
 ```bash
-python -m netsentinel.capture --read sample.pcap --analyze --detect --export-json exports/metadata.json --export-csv exports/metadata.csv --report exports/investigation.json --log-file exports/run.jsonl
+python -m netsentinel.capture --read sample.pcap --baseline reference.pcap --analyze --detect --export-json exports/metadata.json --export-csv exports/metadata.csv --report exports/investigation.json --log-file exports/run.jsonl
 ```
+
+Replace the example capture filenames with existing authorized files. PCAPNG files are also supported.
 
 ### Generated Outputs
 
@@ -228,15 +272,16 @@ python -m netsentinel.capture --read sample.pcap --analyze --detect --export-jso
 |---|---|
 | metadata.json | Individual packet metadata |
 | metadata.csv | Tabular packet metadata |
-| investigation.json | Investigation summary and detection evidence |
+| investigation.json | Investigation summary, alerts, and optional ML results |
 | run.jsonl | Structured operational events |
+
+Investigation reports without ML use schema version 1. ML-enabled reports use schema version 2.
 
 Reports and operational logs share a unique run identifier.
 
 Existing output files are not overwritten.
 
-Capture files and generated exports must be treated as
-potentially sensitive information and excluded from version control.
+Capture files and generated exports must be treated as potentially sensitive information and excluded from version control.
 
 ## Command-Line Arguments
 
@@ -244,10 +289,11 @@ potentially sensitive information and excluded from version control.
 |---|---|---|
 | `--interface` | Live network interface | lo |
 | `--read` | Offline PCAP or PCAPNG file | None |
-| `--count` | Maximum packet observations | 10 live / 1000 offline |
+| `--baseline` | Reference capture for model training | None |
+| `--count` | Maximum target packet observations | 10 live / 1000 offline |
 | `--timeout` | Live capture duration in seconds | 15 |
 | `--analyze` | Traffic analysis report | False |
-| `--detect` | Threat detection report | False |
+| `--detect` | Rule-based threat detection report | False |
 | `--export-json` | JSON metadata output path | None |
 | `--export-csv` | CSV metadata output path | None |
 | `--report` | Investigation report output path | None |
@@ -260,28 +306,70 @@ Resource limits:
 - Live capture duration: 1–300 seconds
 - Offline capture file size: 50 MiB
 
-Live capture and offline file input are mutually exclusive.
+Live capture and offline target file input are mutually exclusive.
 
-## Example Investigation
+## Example Hybrid Investigation
 
-A synthetic offline capture containing 12 TCP packet
-observations was used to validate the investigation workflow.
+A controlled synthetic PCAP was used to validate the hybrid detection workflow.
 
-| Metric | Result |
-|---|---|
-| Packet observations | 12 |
+| Metric | Measured Result |
+|---|---:|
+| Target packet observations | 12 |
 | Captured packet bytes | 648 |
-| Protocol | TCP |
 | Directional flows | 12 |
-| Alerts | 1 |
+| Baseline packet observations | 591 |
+| Baseline windows | 60 |
+| Rule-based alerts | 1 |
 | Detection rule | NS-001 |
 | Severity | Medium |
+| ML windows analyzed | 1 |
+| ML anomalies | 1 |
+| ML decision score | -0.168420 |
 | Execution exit code | 0 |
 
-The investigation report and operational log were successfully
-correlated using the same run identifier.
+The investigation report and operational log were successfully correlated using the same run identifier.
 
 No packets were transmitted during the synthetic demonstration.
+
+## Machine Learning Evaluation
+
+Run the reproducible evaluation:
+
+```bash
+python benchmarks/evaluate_anomaly_model.py
+```
+
+The evaluation uses separate synthetic training and evaluation datasets with fixed random seeds.
+
+| Dataset | Behavioral Windows | Packet Observations |
+|---|---:|---:|
+| Training baseline | 60 | 622 |
+| Evaluation dataset | 50 | 870 |
+
+### Confusion Matrix
+
+| Actual Label | Predicted Inlier | Predicted Anomaly |
+|---|---:|---:|
+| Benign | 5 | 25 |
+| Suspicious | 0 | 20 |
+
+### Measured Performance
+
+| Metric | Result |
+|---|---:|
+| Accuracy | 50.00% |
+| Precision | 44.44% |
+| Recall | 100.00% |
+| F1-score | 0.6154 |
+| False positive rate | 83.33% |
+
+The model identified all predefined suspicious scenarios in this experiment but also generated a high number of false positives.
+
+Legitimate high-volume traffic and suspicious traffic bursts deliberately share the same feature-generating distribution.
+
+These results demonstrate the limitations of context-free anomaly detection. They do not establish real-world attack detection accuracy.
+
+The ML engine is intended to complement analyst investigation, not autonomously confirm threats.
 
 ## Project Structure
 
@@ -289,12 +377,15 @@ No packets were transmitted during the synthetic demonstration.
 netsentinel/
 ├── .github/workflows/
 ├── benchmarks/
+│   └── evaluate_anomaly_model.py
 ├── docs/
 ├── src/netsentinel/
 │   ├── __init__.py
 │   ├── capture.py
 │   ├── analysis.py
 │   ├── detection.py
+│   ├── features.py
+│   ├── anomaly.py
 │   ├── reporting.py
 │   ├── export.py
 │   └── runlog.py
@@ -306,7 +397,7 @@ netsentinel/
 
 ## Testing and Quality Assurance
 
-Install development dependencies:
+Install development and security dependencies:
 
 ```bash
 python -m pip install -e ".[dev,security]"
@@ -318,35 +409,36 @@ Run automated tests:
 python -m pytest -q
 ```
 
-Run tests with coverage:
+Measure statement and branch coverage:
 
 ```bash
 python -m pytest --cov=netsentinel --cov-branch --cov-report=term-missing --cov-fail-under=90
+python -m coverage report --precision=2
 ```
 
-### v0.4.0 Validation
+### v0.5.0 Validation
 
-| Metric | Result |
-|---|---|
-| Automated tests | 175 passed |
+| Metric | Measured Result |
+|---|---:|
+| Automated tests | 206 passed |
 | Test success rate | 100% |
-| Statement coverage | 99.34% |
-| Combined statement and branch coverage | 99.04% |
-| Detection module coverage | 100% |
-| Export module coverage | 100% |
-| Operational logging module coverage | 100% |
+| Statement coverage | 99.12% |
+| Combined statement and branch coverage | 98.86% |
+| Feature engineering module coverage | 100% |
+| Anomaly detection module coverage | 100% |
+| Rule-based detection module coverage | 100% |
 | Detection rules | 3 |
 | Minimum CI coverage threshold | 90% |
 
 Local validation was performed on Windows using Python 3.14.11.
-Continuous integration was validated on Linux using Python 3.12.16.
 
-Continuous integration includes regression testing,
-coverage enforcement, dependency auditing, static
-security analysis, and secret scanning.
+Linux CI validation used Python 3.12.16.
 
-Coverage metrics represent the v0.4.0 validation snapshot,
-not live coverage measurements.
+The validated workflow passed regression testing, dependency consistency checks, vulnerability auditing, static security analysis, and secret scanning.
+
+Evidence: [NetSentinel CI #56](https://github.com/mendenson/netsentinel/actions/runs/51263063154).
+
+Coverage and test badges represent measured v0.5.0 validation results, not live coverage measurements or detection accuracy.
 
 ## Technical Documentation
 
@@ -355,26 +447,28 @@ not live coverage measurements.
 - [v0.2.0 Performance Benchmark](docs/performance-benchmark.md)
 - [v0.3.0 Security Assessment](docs/security-assessment-v0.3.0.md)
 - [v0.4.0 Security and Functional Assessment](docs/security-assessment-v0.4.0.md)
+- [v0.5.0 Security, Functional and ML Assessment](docs/security-assessment-v0.5.0.md)
 
-The historical performance benchmark evaluates synthetic
-metadata processing and report generation, not live capture
-throughput or offline parsing performance.
+The historical performance benchmark evaluates synthetic metadata processing and report generation, not live capture throughput or offline parsing performance.
 
 ## Known Limitations
 
-- Live packet capture has been validated on Linux only.
+- Live capture has been validated on Linux only.
+- ML integration has been manually validated using offline captures.
 - IPv6 extension headers are not fully processed.
 - Fragmented IP packets are not reassembled.
 - Loopback captures may contain duplicate observations.
-- Detection uses fixed time windows and heuristic thresholds.
-- False positives and false negatives are possible.
-- Analysis is limited to the configured packet and file limits.
+- Rule-based detection uses fixed windows and heuristic thresholds.
+- ML accuracy depends on baseline quality and representativeness.
+- The synthetic benchmark produced a high false positive rate.
+- Anomaly scores do not represent attack probabilities.
+- Analysis is limited to configured packet and file limits.
 - Capture signature validation does not guarantee file integrity.
 - Exported metadata may contain sensitive network information.
 - Operational logs are local and not tamper-proof.
-- Logs and reports do not establish forensic chain of custody.
-- Unexpected interruptions may leave incomplete logs or exports.
-- Production throughput and detection accuracy are not established.
+- Reports and logs do not establish forensic chain of custody.
+- Unexpected interruptions may leave incomplete outputs.
+- Production throughput and real-world detection performance are not established.
 
 The absence of alerts does not establish that a network is secure.
 
@@ -384,7 +478,8 @@ The absence of alerts does not establish that a network is secure.
 - [x] Phase 2 — Traffic Analysis (v0.2.0)
 - [x] Phase 3 — Threat Detection (v0.3.0)
 - [x] Phase 4 — Reporting and Offline Analysis (v0.4.0)
-- [ ] Phase 5 — Advanced Analysis and Anomaly Detection
+- [x] Phase 5 — Machine Learning Anomaly Detection (v0.5.0)
+- [ ] Phase 6 — Interactive Security Dashboard (v1.0.0)
 
 ## Author
 
@@ -401,10 +496,8 @@ MIT License. See [LICENSE](LICENSE).
 
 ## Disclaimer
 
-NetSentinel is intended for educational and authorized
-defensive security purposes.
+NetSentinel is intended for educational and authorized defensive security purposes.
 
 Only run reviewed, trusted code with elevated privileges.
 
-Capture and analyze traffic exclusively on systems,
-networks, and capture files for which you have authorization.
+Capture and analyze traffic exclusively on systems, networks, and capture files for which you have authorization.
