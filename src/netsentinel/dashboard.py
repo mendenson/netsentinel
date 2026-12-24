@@ -1,7 +1,10 @@
 """Interactive dashboard for offline network investigations."""
 import struct
 import streamlit as st
-from netsentinel.detection import detect_threats
+from netsentinel.detection import (
+    detect_threats,
+    filter_alerts,
+)
 from netsentinel.capture import (
     MAX_PACKET_COUNT,
     MAX_CAPTURE_FILE_SIZE,
@@ -40,6 +43,16 @@ def clear_anomaly_result():
     st.session_state.pop("anomaly_analysis", None)
     st.session_state.pop("ml_anomaly_index", None)
 
+def clear_alert_filters():
+    """Reset all alert filters."""
+
+    for key in (
+        "alert_filter_severities",
+        "alert_filter_rules",
+        "alert_filter_source_ips",
+    ):
+        st.session_state[key] = []
+
 def clear_capture_result():
     """Remove previous capture results and filters."""
 
@@ -50,6 +63,7 @@ def clear_capture_result():
 
     clear_anomaly_result()
     clear_traffic_filters()
+    clear_alert_filters()
 
 def render_traffic_filters(
     records: list[dict],
@@ -267,6 +281,62 @@ def render_traffic_overview(records: list[dict]):
         height=250,
     )
 
+def render_alert_filters(
+    alerts: list[dict],
+) -> list[dict]:
+    """Render interactive alert filtering controls."""
+
+    st.markdown("#### Alert Filters")
+
+    col1, col2, col3 = st.columns(3)
+
+    severities = col1.multiselect(
+        "Severity",
+        options=sorted({
+            alert["severity"]
+            for alert in alerts
+        }),
+        key="alert_filter_severities",
+    )
+
+    rule_ids = col2.multiselect(
+        "Detection rule",
+        options=sorted({
+            alert["rule_id"]
+            for alert in alerts
+        }),
+        key="alert_filter_rules",
+    )
+
+    source_ips = col3.multiselect(
+        "Alert source IP",
+        options=sorted({
+            alert["src_ip"]
+            for alert in alerts
+        }),
+        key="alert_filter_source_ips",
+    )
+
+    st.button(
+        "Clear alert filters",
+        key="clear_alert_filters",
+        on_click=clear_alert_filters,
+    )
+
+    filtered_alerts = filter_alerts(
+        alerts,
+        severities=severities,
+        rule_ids=rule_ids,
+        source_ips=source_ips,
+    )
+
+    st.caption(
+        f"Showing {len(filtered_alerts)} "
+        f"of {len(alerts)} alerts."
+    )
+
+    return filtered_alerts
+
 def render_rule_based_detection(
     records: list[dict],
     alerts: list[dict],
@@ -299,10 +369,20 @@ def render_rule_based_detection(
         "CRITICAL": "red",
     }
 
+    visible_alerts = alerts
+
     if not alerts:
         st.info("No suspicious patterns detected.")
 
-    for alert in alerts:
+    else:
+        visible_alerts = render_alert_filters(alerts)
+
+        if not visible_alerts:
+            st.info(
+                "No alerts match the selected filters."
+            )
+
+    for alert in visible_alerts:
         severity = alert["severity"]
         rule_id = alert["rule_id"]
         alert_type = alert["type"]
