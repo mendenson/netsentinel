@@ -17,6 +17,11 @@ from netsentinel.analysis import (
     count_destination_ports,
     filter_packets,
 )
+from hashlib import sha256
+from netsentinel.anomaly import (
+    MIN_BASELINE_WINDOWS,
+    analyze_behavior,
+)
 
 def clear_traffic_filters():
     """Reset every traffic filter."""
@@ -29,10 +34,21 @@ def clear_traffic_filters():
     ):
         st.session_state[key] = []
 
-def clear_capture_result():
-    """Remove previous results and filters."""
+def clear_anomaly_result():
+    """Remove previous machine learning results."""
 
-    st.session_state.pop("capture_result", None)
+    st.session_state.pop("anomaly_analysis", None)
+    st.session_state.pop("ml_anomaly_index", None)
+
+def clear_capture_result():
+    """Remove previous capture results and filters."""
+
+    st.session_state.pop(
+        "capture_result",
+        None,
+    )
+
+    clear_anomaly_result()
     clear_traffic_filters()
 
 def render_traffic_filters(
@@ -359,6 +375,335 @@ def render_rule_based_detection(
         "not confirmed attacks."
     )
 
+def render_decision_scores(analysis: dict):
+    """Visualize ML decision scores."""
+
+    st.subheader("Decision Score Distribution")
+
+    results = analysis["results"]
+
+    if not results:
+        st.info("No behavioral windows available.")
+        return
+
+    chart_data = [
+        {
+            "Window": index,
+            "Decision score": result["decision_score"],
+            "Color": (
+                "#F87171"
+                if result["is_anomaly"]
+                else "#38BDF8"
+            ),
+        }
+        for index, result in enumerate(
+            results,
+            start=1,
+        )
+    ]
+
+    st.bar_chart(
+        chart_data,
+        x="Window",
+        y="Decision score",
+        color="Color",
+        height=280,
+    )
+
+    st.markdown(
+        ":red-badge[Anomaly] "
+        ":blue-badge[Normal]"
+    )
+
+    st.caption(
+        "Negative scores indicate anomalous behavior. "
+        "Non-negative scores indicate normal behavior "
+        "according to the trained model."
+    )
+
+def render_anomaly_details(analysis: dict):
+    """Render behavioral details of detected anomalies."""
+
+    st.subheader("Anomaly Details")
+
+    anomalies = [
+        result
+        for result in analysis["results"]
+        if result["is_anomaly"]
+    ]
+
+    if not anomalies:
+        st.info("No anomalous behavioral windows detected.")
+        return
+
+    anomalies.sort(
+        key=lambda result: result["decision_score"]
+    )
+
+    selected_index = st.selectbox(
+        "Select an anomalous window",
+        options=list(range(len(anomalies))),
+        format_func=lambda index: (
+            f"{anomalies[index]['src_ip']} | "
+            f"{anomalies[index]['window_start']} | "
+            f"{anomalies[index]['decision_score']:.6f}"
+        ),
+        key="ml_anomaly_index",
+    )
+
+    anomaly = anomalies[selected_index]
+
+    with st.container(border=True):
+
+        st.markdown(
+            ":red-badge[ANOMALY] "
+            "**Unusual Network Behavior**"
+        )
+
+        col1, col2 = st.columns(2)
+
+        col1.caption("Source IP")
+        col1.text(anomaly["src_ip"])
+
+        col2.caption("Decision score")
+        col2.markdown(
+            f"## :red[{anomaly['decision_score']:.6f}]"
+        )
+
+        st.caption("Window start (UTC)")
+        st.text(anomaly["window_start"])
+
+        st.caption(
+            f"Window duration: "
+            f"{anomaly['window_seconds']} seconds."
+        )
+
+        st.divider()
+
+        st.markdown("#### Behavioral Features")
+
+        features = anomaly["features"]
+
+        details = [
+            (
+                "Packet count",
+                str(features["packet_count"]),
+            ),
+            (
+                "Unique destination IPs",
+                str(features["unique_destination_ips"]),
+            ),
+            (
+                "Unique destination ports",
+                str(features["unique_destination_ports"]),
+            ),
+            (
+                "SYN ratio",
+                f"{features['syn_ratio']:.1%}",
+            ),
+            (
+                "Average packet size",
+                f"{features['average_packet_size']:.2f} bytes",
+            ),
+        ]
+
+        for index in range(0, len(details), 2):
+
+            columns = st.columns(2)
+
+            for column, (label, value) in zip(
+                columns,
+                details[index:index + 2],
+            ):
+                column.caption(label)
+                column.text(value)
+
+def render_ml_summary(analysis: dict):
+    """Render machine learning summary metrics."""
+
+    st.success(
+        "ML analysis completed successfully."
+    )
+
+    baseline = analysis["baseline"]
+
+    with st.container(border=True):
+
+        st.text(
+            f"Model: {analysis['model']}"
+        )
+
+        st.text(
+            f"Baseline: {baseline['name']}"
+        )
+
+        st.divider()
+
+        col1, col2 = st.columns(2)
+
+        col1.caption("Baseline IP packets")
+        col1.markdown(
+            f"## {baseline['ip_packets']}"
+        )
+
+        col2.caption("Baseline windows")
+        col2.markdown(
+            f"## {analysis['baseline_windows']}"
+        )
+
+        col3, col4 = st.columns(2)
+
+        col3.caption("Windows analyzed")
+        col3.markdown(
+            f"## {analysis['scored_windows']}"
+        )
+
+        col4.caption("Anomalies detected")
+
+        anomaly_count = analysis["anomaly_count"]
+
+        if anomaly_count:
+            col4.markdown(
+                f"## :red[{anomaly_count}]"
+            )
+        else:
+            col4.markdown("## :green[0]")
+
+        st.caption(
+            f"Window duration: "
+            f"{analysis['window_seconds']} seconds."
+        )
+
+        if baseline["packet_limit_reached"]:
+            st.warning(
+                "Baseline packet processing limit reached. "
+                "Additional packets may exist."
+            )
+
+    st.caption(
+        "Anomalies indicate deviations from the "
+        "baseline, not confirmed attacks."
+    )
+
+    st.caption(
+        "Results depend on the quality and "
+        "representativeness of the reference baseline."
+    )
+
+def render_ml_detection(result: dict):
+    """Render baseline upload and ML analysis."""
+
+    st.subheader("ML Anomaly Detection")
+
+    st.caption(
+        "Compare the investigated traffic "
+        "against a representative baseline."
+    )
+
+    baseline_file = st.file_uploader(
+        "Upload a baseline capture",
+        type=["pcap", "pcapng"],
+        accept_multiple_files=False,
+        key="baseline_file",
+        on_change=clear_anomaly_result,
+    )
+
+    st.caption(
+        f"Maximum file size: "
+        f"{MAX_CAPTURE_FILE_SIZE // (1024 * 1024)} MB. "
+        f"Minimum baseline windows: "
+        f"{MIN_BASELINE_WINDOWS}."
+    )
+
+    run_analysis = st.button(
+        "Run ML analysis",
+        type="primary",
+        key="run_ml_analysis",
+        disabled=baseline_file is None,
+    )
+
+    if run_analysis and baseline_file is not None:
+
+        clear_anomaly_result()
+
+        baseline_data = baseline_file.getvalue()
+
+        baseline_sha256 = sha256(
+            baseline_data
+        ).hexdigest()
+
+        if baseline_sha256 == result["capture_sha256"]:
+            st.error(
+                "Baseline and target captures "
+                "must have different content."
+            )
+            return
+
+        try:
+            with st.spinner(
+                "Processing baseline capture..."
+            ):
+                baseline_total, baseline_records = (
+                    read_capture_bytes(
+                        baseline_data,
+                        count=MAX_PACKET_COUNT,
+                    )
+                )
+
+        except (
+            ValueError,
+            OSError,
+            EOFError,
+            OverflowError,
+            struct.error,
+        ):
+            st.error(
+                "Unable to process the baseline "
+                "capture. Verify its format, "
+                "size and integrity."
+            )
+            return
+
+        try:
+            with st.spinner(
+                "Training and evaluating Isolation Forest..."
+            ):
+                analysis = analyze_behavior(
+                    baseline_records,
+                    result["records"],
+                )
+
+        except ValueError as error:
+            st.error(
+                f"ML analysis failed: {error}"
+            )
+            return
+
+        analysis["baseline"] = {
+            "name": baseline_file.name,
+            "total_packets": baseline_total,
+            "ip_packets": len(baseline_records),
+            "packet_limit": MAX_PACKET_COUNT,
+            "packet_limit_reached": (
+                baseline_total >= MAX_PACKET_COUNT
+            ),
+        }
+
+        st.session_state[
+            "anomaly_analysis"
+        ] = analysis
+
+    analysis = st.session_state.get(
+        "anomaly_analysis"
+    )
+
+    if analysis is None:
+        return
+
+    render_ml_summary(analysis)
+    render_decision_scores(analysis)
+    render_anomaly_details(analysis)
+
 def main():
     """Render the NetSentinel dashboard."""
     st.set_page_config(
@@ -407,11 +752,18 @@ def main():
 
         try:
             with st.spinner("Processing capture..."):
+                capture_data = uploaded_file.getvalue()
+
                 total_packets, records = read_capture_bytes(
-                    uploaded_file.getvalue(),
+                    capture_data,
                     count=packet_limit,
                 )
+
                 alerts = detect_threats(records)
+
+                capture_sha256 = sha256(
+                    capture_data
+                ).hexdigest()
 
         except (
             ValueError,
@@ -432,6 +784,7 @@ def main():
             "records": records,
             "packet_limit": packet_limit,
             "alerts": alerts,
+            "capture_sha256": capture_sha256,
         }
 
     result = st.session_state.get("capture_result")
@@ -469,6 +822,8 @@ def main():
         records,
         result["alerts"],
     )
+
+    render_ml_detection(result)
 
     filtered_records = render_traffic_filters(records)
 

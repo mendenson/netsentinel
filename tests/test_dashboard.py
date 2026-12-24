@@ -5,6 +5,7 @@ from scapy.all import Ether, IP, ICMP, TCP, ARP, Raw
 from scapy.utils import wrpcap, wrpcapng
 pytest.importorskip("streamlit")
 from streamlit.testing.v1 import AppTest
+from copy import deepcopy
 
 DASHBOARD_PATH = (
     Path(__file__).resolve().parents[1]
@@ -572,3 +573,356 @@ def test_dashboard_no_threats(
         )
         for info in app.info
     )
+
+def make_ml_capture(
+    path,
+    template,
+    window_counts,
+    start_time,
+):
+    """Generate a synthetic behavioral capture."""
+
+    packets = []
+
+    for window, count in enumerate(window_counts):
+
+        for index in range(count):
+
+            packet = template.copy()
+
+            packet[TCP].dport = 443 + index
+
+            packet.time = (
+                start_time
+                + window * 10
+                + index / 10
+            )
+
+            packets.append(packet)
+
+    wrpcap(str(path), packets)
+
+    return path
+
+@pytest.fixture
+def dashboard_ml_baseline(
+    tmp_path,
+    synthetic_packets,
+):
+    return make_ml_capture(
+        tmp_path / "ml-baseline.pcap",
+        synthetic_packets[0],
+        [2] * 32 + [1] * 4 + [3] * 4,
+        1704066600,
+    )
+
+def upload_baseline(app, name, content):
+
+    app.file_uploader(
+        key="baseline_file"
+    ).set_value(
+        (name, content, "application/octet-stream")
+    )
+
+    app.run()
+
+def run_ml_analysis(app):
+
+    app.button(
+        key="run_ml_analysis"
+    ).click().run()
+
+def test_dashboard_ml_integration(
+    app,
+    tmp_path,
+    synthetic_packets,
+    dashboard_ml_baseline,
+):
+    target = make_ml_capture(
+        tmp_path / "ml-target.pcap",
+        synthetic_packets[0],
+        [12, 2, 1],
+        1704067200,
+    )
+
+    upload_capture(
+        app,
+        target.name,
+        target.read_bytes(),
+    )
+
+    analyze_capture(app)
+
+    upload_baseline(
+        app,
+        dashboard_ml_baseline.name,
+        dashboard_ml_baseline.read_bytes(),
+    )
+
+    run_ml_analysis(app)
+
+    assert not app.exception
+    assert not app.error
+
+    analysis = deepcopy(
+        app.session_state["anomaly_analysis"]
+    )
+
+    assert analysis["model"] == "IsolationForest"
+    assert analysis["baseline_windows"] == 40
+    assert analysis["baseline"]["ip_packets"] == 80
+    assert analysis["scored_windows"] == 3
+    assert analysis["anomaly_count"] == 2
+
+    assert len(analysis["results"]) == 3
+
+    assert analysis["anomaly_count"] == sum(
+        result["is_anomaly"]
+        for result in analysis["results"]
+    )
+
+    assert "synthetic_private_payload" not in str(
+        analysis
+    )
+
+    assert any(
+        "Decision Score Distribution" == item.value
+        for item in app.subheader
+    )
+
+    assert any(
+        "Anomaly Details" == item.value
+        for item in app.subheader
+    )
+
+    app.selectbox(
+        key="ml_anomaly_index"
+    ).set_value(1).run()
+
+    assert not app.exception
+
+    anomalies = sorted(
+        [
+            result
+            for result in analysis["results"]
+            if result["is_anomaly"]
+        ],
+        key=lambda result: result["decision_score"],
+    )
+
+    selected_score = anomalies[1]["decision_score"]
+
+    assert any(
+        item.value == f"## :red[{selected_score:.6f}]"
+        for item in app.markdown
+    )
+
+    app.multiselect(
+        key="filter_destination_ports"
+    ).set_value([443]).run()
+
+    assert not app.exception
+
+    assert app.session_state[
+        "anomaly_analysis"
+    ] == analysis
+
+def test_dashboard_ml_no_anomalies(
+    app,
+    tmp_path,
+    synthetic_packets,
+    dashboard_ml_baseline,
+):
+    target = make_ml_capture(
+        tmp_path / "normal-target.pcap",
+        synthetic_packets[0],
+        [2],
+        1704067200,
+    )
+
+    upload_capture(
+        app,
+        target.name,
+        target.read_bytes(),
+    )
+
+    analyze_capture(app)
+
+    upload_baseline(
+        app,
+        dashboard_ml_baseline.name,
+        dashboard_ml_baseline.read_bytes(),
+    )
+
+    run_ml_analysis(app)
+
+    assert not app.exception
+
+    analysis = app.session_state[
+        "anomaly_analysis"
+    ]
+
+    assert analysis["scored_windows"] == 1
+    assert analysis["anomaly_count"] == 0
+
+    assert any(
+        item.value == (
+            "No anomalous behavioral windows detected."
+        )
+        for item in app.info
+    )
+
+@pytest.mark.parametrize(
+    "scenario, expected_error",
+    [
+        ("duplicate", "must have different content"),
+        ("invalid", "Unable to process the baseline"),
+        ("insufficient", "Baseline must contain between"),
+        ("identical_features", "varied behavioral observations"),
+    ],
+)
+def test_dashboard_ml_invalid_baseline(
+    app,
+    tmp_path,
+    synthetic_packets,
+    scenario,
+    expected_error,
+):
+    target = make_ml_capture(
+        tmp_path / "target.pcap",
+        synthetic_packets[0],
+        [12],
+        1704067200,
+    )
+
+    upload_capture(
+        app,
+        target.name,
+        target.read_bytes(),
+    )
+
+    analyze_capture(app)
+
+    if scenario == "duplicate":
+
+        content = target.read_bytes()
+
+    elif scenario == "invalid":
+
+        content = b"not a capture file"
+
+    else:
+
+        counts = (
+            [2] * 40
+            if scenario == "identical_features"
+            else [2]
+        )
+
+        baseline = make_ml_capture(
+            tmp_path / "invalid-baseline.pcap",
+            synthetic_packets[0],
+            counts,
+            1704066600,
+        )
+
+        content = baseline.read_bytes()
+
+    upload_baseline(
+        app,
+        "reference.pcap",
+        content,
+    )
+
+    run_ml_analysis(app)
+
+    assert not app.exception
+
+    assert any(
+        expected_error in error.value
+        for error in app.error
+    )
+
+    assert "anomaly_analysis" not in app.session_state
+
+    assert len(
+        app.session_state["capture_result"]["alerts"]
+    ) == 1
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        "remove_baseline",
+        "replace_baseline",
+        "replace_target",
+        "change_packet_limit",
+    ],
+)
+def test_dashboard_ml_state_reset(
+    app,
+    tmp_path,
+    synthetic_packets,
+    dashboard_ml_baseline,
+    action,
+):
+    target = make_ml_capture(
+        tmp_path / "target.pcap",
+        synthetic_packets[0],
+        [12],
+        1704067200,
+    )
+
+    upload_capture(
+        app,
+        target.name,
+        target.read_bytes(),
+    )
+
+    analyze_capture(app)
+
+    upload_baseline(
+        app,
+        dashboard_ml_baseline.name,
+        dashboard_ml_baseline.read_bytes(),
+    )
+
+    run_ml_analysis(app)
+
+    assert not app.exception
+    assert "anomaly_analysis" in app.session_state
+
+    if action == "remove_baseline":
+
+        app.file_uploader(
+            key="baseline_file"
+        ).clear()
+
+        app.run()
+
+    elif action == "replace_baseline":
+
+        upload_baseline(
+            app,
+            "replacement.pcap",
+            target.read_bytes(),
+        )
+
+    elif action == "replace_target":
+
+        upload_capture(
+            app,
+            "new-target.pcap",
+            dashboard_ml_baseline.read_bytes(),
+        )
+
+    elif action == "change_packet_limit":
+
+        app.number_input(
+            key="packet_limit"
+        ).set_value(500).run()
+
+    assert not app.exception
+
+    assert "anomaly_analysis" not in app.session_state
+
+    assert "ml_anomaly_index" not in app.session_state
