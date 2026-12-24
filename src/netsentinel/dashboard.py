@@ -1,6 +1,7 @@
 """Interactive dashboard for offline network investigations."""
 import struct
 import streamlit as st
+import json
 from netsentinel.detection import (
     detect_threats,
     filter_alerts,
@@ -25,6 +26,10 @@ from netsentinel.anomaly import (
     MIN_BASELINE_WINDOWS,
     analyze_behavior,
 )
+from uuid import uuid4
+from netsentinel.reporting import (
+    generate_investigation_report,
+)
 
 def clear_traffic_filters():
     """Reset every traffic filter."""
@@ -42,6 +47,7 @@ def clear_anomaly_result():
 
     st.session_state.pop("anomaly_analysis", None)
     st.session_state.pop("ml_anomaly_index", None)
+    st.session_state.pop("investigation_report", None)
 
 def clear_alert_filters():
     """Reset all alert filters."""
@@ -784,6 +790,104 @@ def render_ml_detection(result: dict):
     render_decision_scores(analysis)
     render_anomaly_details(analysis)
 
+def render_report_export(result: dict):
+    """Render investigation report download."""
+
+    st.subheader("Investigation Report")
+
+    st.caption(
+        "Export the complete investigation results, "
+        "independently of active filters."
+    )
+
+    report = st.session_state.get(
+        "investigation_report"
+    )
+
+    if report is None:
+
+        anomaly_analysis = st.session_state.get(
+            "anomaly_analysis"
+        )
+
+        report = generate_investigation_report(
+            result["records"],
+            result["alerts"],
+            run_id=result["run_id"],
+            source_mode="offline",
+            source_name=result["name"],
+            packet_limit=result["packet_limit"],
+            total_packets=result["total_packets"],
+            anomaly_analysis=anomaly_analysis,
+        )
+
+        st.session_state[
+            "investigation_report"
+        ] = report
+
+    report_data = json.dumps(
+        report,
+        indent=2,
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")
+
+    with st.container(border=True):
+
+        st.markdown("#### JSON Investigation Report")
+
+        col1, col2 = st.columns(2)
+
+        col1.caption("Packets analyzed")
+        col1.markdown(
+            f"## {report['summary']['ip_packets']}"
+        )
+
+        col2.caption("Rule-based alerts")
+        col2.markdown(
+            f"## {report['alert_count']}"
+        )
+
+        col3, col4 = st.columns(2)
+
+        col3.caption("ML anomalies")
+
+        if "anomaly_analysis" in report:
+
+            anomaly_count = report[
+                "anomaly_analysis"
+            ]["anomaly_count"]
+
+            col3.markdown(f"## {anomaly_count}")
+
+        else:
+            col3.markdown("## N/A")
+
+        col4.caption("Schema version")
+        col4.markdown(
+            f"## {report['schema_version']}"
+        )
+
+        st.divider()
+
+        st.download_button(
+            label="Download investigation report (JSON)",
+            data=report_data,
+            file_name=(
+                f"netsentinel-investigation-"
+                f"{report['run_id']}.json"
+            ),
+            mime="application/json",
+            key="download_investigation_report",
+            type="primary",
+            on_click="ignore",
+        )
+
+    st.caption(
+        "Reports may contain sensitive network metadata. "
+        "Share them only with authorized recipients."
+    )
+
 def main():
     """Render the NetSentinel dashboard."""
     st.set_page_config(
@@ -859,6 +963,7 @@ def main():
             return
 
         st.session_state["capture_result"] = {
+            "run_id": str(uuid4()),
             "name": uploaded_file.name,
             "total_packets": total_packets,
             "records": records,
@@ -896,6 +1001,7 @@ def main():
 
     if not records:
         st.info("No IP packets found in this capture.")
+        render_report_export(result)
         return
 
     render_rule_based_detection(
@@ -904,6 +1010,8 @@ def main():
     )
 
     render_ml_detection(result)
+
+    render_report_export(result)
 
     filtered_records = render_traffic_filters(records)
 

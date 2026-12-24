@@ -926,3 +926,409 @@ def test_dashboard_ml_state_reset(
     assert "anomaly_analysis" not in app.session_state
 
     assert "ml_anomaly_index" not in app.session_state
+
+@pytest.fixture
+def alert_filter_capture(tmp_path):
+    packets = []
+
+    def add_packet(src, dst, port):
+        packet = (
+            Ether(
+                src="02:00:00:00:00:01",
+                dst="02:00:00:00:00:02",
+            )
+            / IP(src=src, dst=dst)
+            / TCP(
+                sport=49152,
+                dport=port,
+                flags="S",
+            )
+        )
+
+        packet.time = 1704067200.0
+
+        packets.append(packet)
+
+    for port in range(20, 32):
+        add_packet(
+            "192.0.2.10",
+            "192.0.2.20",
+            port,
+        )
+
+    for _ in range(100):
+        add_packet(
+            "192.0.2.11",
+            "192.0.2.20",
+            443,
+        )
+
+    for host in range(20, 32):
+        add_packet(
+            "192.0.2.12",
+            f"192.0.2.{host}",
+            443,
+        )
+
+    path = tmp_path / "alert-filters.pcap"
+
+    wrpcap(str(path), packets)
+
+    return path
+
+def test_dashboard_alert_filters(
+    app,
+    alert_filter_capture,
+):
+    upload_capture(
+        app,
+        alert_filter_capture.name,
+        alert_filter_capture.read_bytes(),
+    )
+
+    analyze_capture(app)
+
+    assert not app.exception
+
+    original_alerts = deepcopy(
+        app.session_state["capture_result"]["alerts"]
+    )
+
+    assert len(original_alerts) == 3
+
+    assert any(
+        item.value == "Showing 3 of 3 alerts."
+        for item in app.caption
+    )
+
+    app.multiselect(
+        key="alert_filter_severities"
+    ).set_value(["LOW"]).run()
+
+    assert not app.exception
+
+    assert any(
+        item.value == "Showing 1 of 3 alerts."
+        for item in app.caption
+    )
+
+    assert any(
+        "**NS-002**" in item.value
+        for item in app.markdown
+    )
+
+    assert not any(
+        "**NS-001**" in item.value
+        for item in app.markdown
+    )
+
+    app.multiselect(
+        key="alert_filter_rules"
+    ).set_value(["NS-001"]).run()
+
+    assert not app.exception
+
+    assert any(
+        item.value == "Showing 0 of 3 alerts."
+        for item in app.caption
+    )
+
+    assert any(
+        item.value == (
+            "No alerts match the selected filters."
+        )
+        for item in app.info
+    )
+
+    app.button(
+        key="clear_alert_filters"
+    ).click().run()
+
+    assert not app.exception
+
+    assert any(
+        item.value == "Showing 3 of 3 alerts."
+        for item in app.caption
+    )
+
+    app.multiselect(
+        key="alert_filter_source_ips"
+    ).set_value(["192.0.2.10"]).run()
+
+    assert not app.exception
+
+    assert any(
+        "**NS-001**" in item.value
+        for item in app.markdown
+    )
+
+    assert app.session_state[
+        "capture_result"
+    ]["alerts"] == original_alerts
+
+    assert len(app.dataframe[0].value) == 124
+
+def test_dashboard_alert_filters_reset(
+    app,
+    alert_filter_capture,
+    synthetic_packets,
+    tmp_path,
+):
+    upload_capture(
+        app,
+        alert_filter_capture.name,
+        alert_filter_capture.read_bytes(),
+    )
+
+    analyze_capture(app)
+
+    app.multiselect(
+        key="alert_filter_severities"
+    ).set_value(["LOW"]).run()
+
+    packets = []
+
+    for port in range(20, 32):
+        packet = synthetic_packets[0].copy()
+        packet[TCP].dport = port
+        packets.append(packet)
+
+    new_capture = tmp_path / "replacement.pcap"
+
+    wrpcap(str(new_capture), packets)
+
+    upload_capture(
+        app,
+        new_capture.name,
+        new_capture.read_bytes(),
+    )
+
+    analyze_capture(app)
+
+    assert not app.exception
+
+    for key in (
+        "alert_filter_severities",
+        "alert_filter_rules",
+        "alert_filter_source_ips",
+    ):
+        assert app.multiselect(key=key).value == []
+
+    assert any(
+        item.value == "Showing 1 of 1 alerts."
+        for item in app.caption
+    )
+
+def test_dashboard_report_export(
+    app,
+    alert_filter_capture,
+):
+    upload_capture(
+        app,
+        alert_filter_capture.name,
+        alert_filter_capture.read_bytes(),
+    )
+
+    analyze_capture(app)
+
+    assert not app.exception
+
+    report = deepcopy(
+        app.session_state["investigation_report"]
+    )
+
+    assert report["schema_version"] == 1
+    assert report["summary"]["total_packets"] == 124
+    assert report["summary"]["ip_packets"] == 124
+    assert report["alert_count"] == 3
+
+    assert "anomaly_analysis" not in report
+    assert report["run_id"]
+    assert report["generated_at"]
+
+    assert len(app.get("download_button")) == 1
+
+    app.multiselect(
+        key="alert_filter_severities"
+    ).set_value(["LOW"]).run()
+
+    app.multiselect(
+        key="filter_destination_ports"
+    ).set_value([443]).run()
+
+    assert not app.exception
+
+    assert app.session_state[
+        "investigation_report"
+    ] == report
+
+@pytest.mark.parametrize(
+    "action",
+    ["remove", "invalid"],
+)
+def test_dashboard_hybrid_report(
+    app,
+    tmp_path,
+    synthetic_packets,
+    dashboard_ml_baseline,
+    action,
+):
+    target = make_ml_capture(
+        tmp_path / "hybrid-target.pcap",
+        synthetic_packets[0],
+        [12],
+        1704067200,
+    )
+
+    upload_capture(
+        app,
+        target.name,
+        target.read_bytes(),
+    )
+
+    analyze_capture(app)
+
+    report = deepcopy(
+        app.session_state["investigation_report"]
+    )
+
+    assert report["schema_version"] == 1
+
+    upload_baseline(
+        app,
+        dashboard_ml_baseline.name,
+        dashboard_ml_baseline.read_bytes(),
+    )
+
+    run_ml_analysis(app)
+
+    assert not app.exception
+
+    hybrid = deepcopy(
+        app.session_state["investigation_report"]
+    )
+
+    assert hybrid["schema_version"] == 2
+    assert hybrid["run_id"] == report["run_id"]
+    assert hybrid["alert_count"] == 1
+
+    assert hybrid[
+        "anomaly_analysis"
+    ]["baseline_windows"] == 40
+
+    assert hybrid[
+        "anomaly_analysis"
+    ]["anomaly_count"] == 1
+
+    assert "synthetic_private_payload" not in str(
+        hybrid
+    )
+
+    if action == "remove":
+
+        app.file_uploader(
+            key="baseline_file"
+        ).clear()
+
+        app.run()
+
+    else:
+
+        upload_baseline(
+            app,
+            "invalid-baseline.pcap",
+            b"invalid capture",
+        )
+
+        run_ml_analysis(app)
+
+    assert not app.exception
+
+    updated = app.session_state[
+        "investigation_report"
+    ]
+
+    assert updated["schema_version"] == 1
+    assert updated["run_id"] == report["run_id"]
+
+    assert "anomaly_analysis" not in updated
+
+def test_dashboard_report_non_ip_capture(
+    app,
+    tmp_path,
+    synthetic_packets,
+):
+    path = tmp_path / "non-ip.pcap"
+
+    wrpcap(str(path), [synthetic_packets[1]])
+
+    upload_capture(
+        app,
+        path.name,
+        path.read_bytes(),
+    )
+
+    analyze_capture(app)
+
+    assert not app.exception
+
+    report = app.session_state[
+        "investigation_report"
+    ]
+
+    assert report["schema_version"] == 1
+    assert report["summary"]["total_packets"] == 1
+    assert report["summary"]["ip_packets"] == 0
+    assert report["summary"]["non_ip_packets"] == 1
+    assert report["alert_count"] == 0
+
+    assert len(app.get("download_button")) == 1
+
+def test_dashboard_report_reset(
+    app,
+    tmp_path,
+    synthetic_packets,
+):
+    path = tmp_path / "first.pcap"
+
+    wrpcap(str(path), synthetic_packets)
+
+    upload_capture(
+        app,
+        path.name,
+        path.read_bytes(),
+    )
+
+    analyze_capture(app)
+
+    original_id = app.session_state[
+        "investigation_report"
+    ]["run_id"]
+
+    replacement = tmp_path / "second.pcap"
+
+    wrpcap(
+        str(replacement),
+        [synthetic_packets[0]],
+    )
+
+    upload_capture(
+        app,
+        replacement.name,
+        replacement.read_bytes(),
+    )
+
+    assert "investigation_report" not in app.session_state
+
+    analyze_capture(app)
+
+    assert not app.exception
+
+    report = app.session_state[
+        "investigation_report"
+    ]
+
+    assert report["run_id"] != original_id
+    assert report["source"]["name"] == "second.pcap"
+    assert report["summary"]["total_packets"] == 1
+    
