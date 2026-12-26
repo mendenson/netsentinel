@@ -34,6 +34,47 @@ The project is designed for:
 - Offline network security investigations
 - Behavioral anomaly detection experiments
 
+## Dashboard Preview
+
+The following screenshots demonstrate the NetSentinel
+interactive dashboard using controlled synthetic
+network traffic.
+
+### Traffic Overview
+
+![NetSentinel Traffic Overview](docs/screenshots/dashboard-overview.webp)
+
+<details>
+<summary><strong>Threat Detection</strong></summary>
+
+![NetSentinel Threat Detection](docs/screenshots/dashboard-threat-detection.webp)
+
+Rule-based threat detection with supporting evidence,
+severity classifications, and interactive alert filters.
+
+</details>
+
+<details>
+<summary><strong>Packet Explorer</strong></summary>
+
+![NetSentinel Packet Explorer](docs/screenshots/dashboard-packet-explorer.webp)
+
+Interactive inspection of structured packet metadata.
+
+</details>
+
+<details>
+<summary><strong>Investigation Reports</strong></summary>
+
+![NetSentinel Investigation Reports](docs/screenshots/dashboard-reports.webp)
+
+Structured investigation summaries and JSON report downloads.
+
+</details>
+
+All screenshots use synthetic network traffic.
+The dashboard is currently a development preview.
+
 ## Features
 
 ### Packet Capture and Offline Analysis
@@ -568,6 +609,33 @@ Evidence: [NetSentinel CI #56](https://github.com/mendenson/netsentinel/actions/
 
 Coverage and test badges represent measured v0.5.0 validation results, not live coverage measurements or detection accuracy.
 
+### v0.6.0 Development Validation
+
+| Metric | Measured Result |
+|---|---:|
+| Automated tests | 275 passed |
+| Dashboard tests | 35 passed |
+| Test success rate | 100% |
+| Combined statement and branch coverage | 98.75% |
+| Dashboard module coverage | 98.40% |
+| Local Bandit findings | 0 |
+| Minimum CI coverage threshold | 90% |
+
+Local validation was performed on Windows using
+Python 3.14.11.
+
+Linux CI testing and dependency consistency checks
+passed. Secret scanning also passed.
+
+The dependency security audit remains blocked by
+CVE-2026-137940 in Pillow.
+
+See [Issue #8](https://github.com/mendenson/netsentinel/issues/8)
+for remediation tracking.
+
+These results represent development validation,
+not an officially released version.
+
 ## Technical Documentation
 
 - [v0.1.0 Security Assessment](docs/security-assessment.md)
@@ -597,6 +665,14 @@ The historical performance benchmark evaluates synthetic metadata processing and
 - Reports and logs do not establish forensic chain of custody.
 - Unexpected interruptions may leave incomplete outputs.
 - Production throughput and real-world detection performance are not established.
+- The dashboard supports offline investigations only.
+- The dashboard is designed for local use and does not
+  implement production authentication or access control.
+- Uploaded capture data may remain in memory during
+  the investigation session.
+- Public dashboard deployment has not been validated.
+- Dashboard release is pending remediation of the
+  upstream Pillow dependency vulnerability.
 
 The absence of alerts does not establish that a network is secure.
 
@@ -607,7 +683,11 @@ The absence of alerts does not establish that a network is secure.
 - [x] Phase 3 — Threat Detection (v0.3.0)
 - [x] Phase 4 — Reporting and Offline Analysis (v0.4.0)
 - [x] Phase 5 — Machine Learning Anomaly Detection (v0.5.0)
-- [ ] Phase 6 — Interactive Security Dashboard (v1.0.0)
+- [ ] Phase 6 — Interactive Security Dashboard (v0.6.0)
+  - Implementation completed
+  - Documentation in progress
+  - Security remediation pending
+  - Release pending
 
 ## Author
 
