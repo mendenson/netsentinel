@@ -1331,4 +1331,125 @@ def test_dashboard_report_reset(
     assert report["run_id"] != original_id
     assert report["source"]["name"] == "second.pcap"
     assert report["summary"]["total_packets"] == 1
-    
+
+def test_dashboard_navigation_layout(
+    app,
+    tmp_path,
+    synthetic_packets,
+):
+    path = tmp_path / "navigation.pcap"
+
+    wrpcap(str(path), synthetic_packets)
+
+    upload_capture(
+        app,
+        path.name,
+        path.read_bytes(),
+    )
+
+    analyze_capture(app)
+
+    assert not app.exception
+    assert not app.error
+
+    assert [tab.label for tab in app.tabs] == [
+        "Overview",
+        "Threat Detection",
+        "Packet Explorer",
+        "Reports",
+    ]
+
+    overview, detection, packets, reports = app.tabs
+
+    overview_headers = {
+        item.value for item in overview.subheader
+    }
+
+    assert {
+        "Traffic Overview",
+        "Protocol Distribution",
+        "Top Source Endpoints",
+        "Top Destination Endpoints",
+        "Top Destination Ports",
+        "Traffic Timeline",
+    }.issubset(overview_headers)
+
+    detection_headers = {
+        item.value for item in detection.subheader
+    }
+
+    assert {
+        "Rule-Based Threat Detection",
+        "ML Anomaly Detection",
+    }.issubset(detection_headers)
+
+    assert any(
+        item.value == "Packet Metadata"
+        for item in packets.subheader
+    )
+
+    assert len(packets.dataframe) == 1
+    assert not overview.dataframe
+
+    assert any(
+        item.value == "Investigation Report"
+        for item in reports.subheader
+    )
+
+def test_dashboard_sidebar_controls(
+    app,
+    tmp_path,
+    synthetic_packets,
+):
+    path = tmp_path / "sidebar.pcap"
+
+    wrpcap(str(path), synthetic_packets)
+
+    upload_capture(
+        app,
+        path.name,
+        path.read_bytes(),
+    )
+
+    analyze_capture(app)
+
+    assert not app.exception
+
+    assert app.sidebar.file_uploader(
+        key="capture_file"
+    ).key == "capture_file"
+
+    assert app.sidebar.number_input(
+        key="packet_limit"
+    ).value == 1000
+
+    assert app.sidebar.button(
+        key="analyze_capture"
+    ).label == "Analyze capture"
+
+    expected_filters = {
+        "filter_protocols",
+        "filter_source_ips",
+        "filter_destination_ips",
+        "filter_destination_ports",
+    }
+
+    sidebar_filters = {
+        widget.key
+        for widget in app.sidebar.multiselect
+    }
+
+    assert expected_filters.issubset(
+        sidebar_filters
+    )
+
+    assert app.sidebar.button(
+        key="clear_traffic_filters"
+    ).label == "Clear filters"
+
+    detection = app.tabs[1]
+
+    assert detection.file_uploader(
+        key="baseline_file"
+    ).key == "baseline_file"
+
