@@ -543,3 +543,77 @@ def test_ml_empty_target(
     assert "Windows analyzed: 0" in output.out
     assert "Anomalies detected: 0" in output.out
     assert output.err == ""
+
+@pytest.mark.parametrize(
+    "writer, extension",
+    [
+        (wrpcap, "pcap"),
+        (wrpcapng, "pcapng"),
+    ],
+)
+
+def test_read_capture_bytes(
+    tmp_path, synthetic_packets, writer, extension
+):
+    path = tmp_path / f"capture.{extension}"
+
+    writer(str(path), synthetic_packets)
+
+    total, records = capture.read_capture_bytes(
+        path.read_bytes()
+    )
+
+    assert total == 2
+    assert len(records) == 1
+    assert records[0]["protocol"] == "TCP"
+    assert records[0]["dst_port"] == 443
+
+    assert (total, records) == read_capture_file(path)
+    assert "synthetic_private_payload" not in str(records)
+
+def test_capture_bytes_packet_limit(
+    tmp_path, synthetic_packets
+):
+    path = tmp_path / "capture.pcap"
+
+    wrpcap(str(path), synthetic_packets)
+
+    total, records = capture.read_capture_bytes(
+        path.read_bytes(),
+        count=1,
+    )
+
+    assert total == 1
+    assert len(records) == 1
+
+@pytest.mark.parametrize("count", [0, 1001, True, 1.5])
+def test_invalid_capture_bytes_packet_count(count):
+    with pytest.raises(ValueError, match="Packet count"):
+        capture.read_capture_bytes(b"", count=count)
+
+def test_capture_bytes_size_limit(monkeypatch):
+    monkeypatch.setattr(
+        capture, "MAX_CAPTURE_FILE_SIZE", 1
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="maximum allowed size",
+    ):
+        capture.read_capture_bytes(b"invalid")
+
+@pytest.mark.parametrize(
+    "data",
+    [b"", b"not a capture file"],
+)
+def test_unsupported_capture_bytes_format(data):
+    with pytest.raises(ValueError, match="Unsupported"):
+        capture.read_capture_bytes(data)
+
+def test_invalid_capture_bytes_header():
+    with pytest.raises(ValueError, match="Unable to read"):
+        capture.read_capture_bytes(b"\xd4\xc3\xb2\xa1")
+
+def test_invalid_capture_bytes_type():
+    with pytest.raises(TypeError, match="must be bytes"):
+        capture.read_capture_bytes("invalid")

@@ -15,6 +15,8 @@ from netsentinel.export import export_investigation_report
 from netsentinel.runlog import write_run_event
 from netsentinel.anomaly import analyze_behavior
 from netsentinel.reporting import generate_anomaly_report
+from io import BytesIO
+from typing import BinaryIO
 
 # Network protocol mapping
 PROTOCOLS = {
@@ -157,16 +159,55 @@ def extract_metadata(packet):
         "tcp_flags": tcp_flags
     } 
 
+def _validate_offline_packet_count(count: int) -> None:
+    """Validate the offline packet processing limit."""
+
+    if type(count) is not int or not 1 <= count <= MAX_PACKET_COUNT:
+        raise ValueError(
+            f"Packet count must be between 1 and {MAX_PACKET_COUNT}."
+        )
+
+
+def _read_capture_stream(
+    file: BinaryIO,
+    count: int,
+) -> tuple[int, list[dict]]:
+    """Extract packet metadata from a validated binary stream."""
+
+    signature = file.read(4)
+
+    if signature not in SUPPORTED_CAPTURE_SIGNATURES:
+        raise ValueError("Unsupported capture file format.")
+
+    file.seek(0)
+
+    metadata_records = []
+    total_packets = 0
+
+    try:
+        with PcapReader(file) as reader:
+            for packet in islice(reader, count):
+                total_packets += 1
+
+                metadata = extract_metadata(packet)
+
+                if metadata is not None:
+                    metadata_records.append(metadata)
+
+    except Scapy_Exception as error:
+        raise ValueError(
+            "Unable to read capture file."
+        ) from error
+
+    return total_packets, metadata_records
+
 def read_capture_file(
     file_path: str | Path,
     count: int = MAX_PACKET_COUNT,
 ) -> tuple[int, list[dict]]:
     """Read packet metadata from a bounded offline capture file."""
 
-    if type(count) is not int or not 1 <= count <= MAX_PACKET_COUNT:
-        raise ValueError(
-            f"Packet count must be between 1 and {MAX_PACKET_COUNT}."
-        )
+    _validate_offline_packet_count(count)
 
     path = Path(file_path)
 
@@ -176,33 +217,31 @@ def read_capture_file(
         )
 
     if path.stat().st_size > MAX_CAPTURE_FILE_SIZE:
-        raise ValueError("Capture file exceeds the maximum allowed size.")
-
-    metadata_records = []
-    total_packets = 0
+        raise ValueError(
+            "Capture file exceeds the maximum allowed size."
+        )
 
     with path.open("rb") as file:
-        signature = file.read(4)
+        return _read_capture_stream(file, count)
 
-        if signature not in SUPPORTED_CAPTURE_SIGNATURES:
-            raise ValueError("Unsupported capture file format.")
+def read_capture_bytes(
+    data: bytes,
+    count: int = MAX_PACKET_COUNT,
+) -> tuple[int, list[dict]]:
+    """Read packet metadata from an in-memory capture."""
 
-        file.seek(0)
+    _validate_offline_packet_count(count)
 
-        try:
-            with PcapReader(file) as reader:
-                for packet in islice(reader, count):
-                    total_packets += 1
+    if not isinstance(data, bytes):
+        raise TypeError("Capture data must be bytes.")
 
-                    metadata = extract_metadata(packet)
+    if len(data) > MAX_CAPTURE_FILE_SIZE:
+        raise ValueError(
+            "Capture file exceeds the maximum allowed size."
+        )
 
-                    if metadata is not None:
-                        metadata_records.append(metadata)
-
-        except Scapy_Exception as error:
-            raise ValueError("Unable to read capture file.") from error
-
-    return total_packets, metadata_records
+    with BytesIO(data) as file:
+        return _read_capture_stream(file, count)
 
 # Display packet metadata in a readable format
 def display_metadata(metadata):

@@ -10,9 +10,20 @@ A modular Python-based defensive cybersecurity toolkit for network traffic monit
 [![Coverage](https://img.shields.io/badge/v0.5.0%20Coverage-98.86%25-brightgreen)](https://github.com/mendenson/netsentinel/actions/runs/51263063154)
 [![Tests](https://img.shields.io/badge/v0.5.0%20Tests-206%20passed-brightgreen)](https://github.com/mendenson/netsentinel/actions/runs/51263063154)
 
+> [!NOTE]
+> **Development Preview — v0.6.0**
+>
+> The interactive security dashboard is implemented
+> in the `feature/interactive-dashboard` branch.
+> The latest stable release remains v0.5.0.
+>
+> Dashboard release is currently blocked by an
+> upstream dependency vulnerability tracked in
+> [Issue #8](https://github.com/mendenson/netsentinel/issues/8).
+
 ## Overview
 
-NetSentinel combines network visibility, statistical traffic analysis, rule-based detection, and unsupervised machine learning through a unified command-line interface.
+NetSentinel combines network visibility, statistical traffic analysis, rule-based detection, and unsupervised machine learning through a unified command-line interface and an interactive offline investigation dashboard currently available in the development branch.
 
 The project is designed for:
 
@@ -22,6 +33,47 @@ The project is designed for:
 - Foundational SOC analyst workflows
 - Offline network security investigations
 - Behavioral anomaly detection experiments
+
+## Dashboard Preview
+
+The following screenshots demonstrate the NetSentinel
+interactive dashboard using controlled synthetic
+network traffic.
+
+### Traffic Overview
+
+![NetSentinel Traffic Overview](docs/screenshots/dashboard-overview.webp)
+
+<details>
+<summary><strong>Threat Detection</strong></summary>
+
+![NetSentinel Threat Detection](docs/screenshots/dashboard-threat-detection.webp)
+
+Rule-based threat detection with supporting evidence,
+severity classifications, and interactive alert filters.
+
+</details>
+
+<details>
+<summary><strong>Packet Explorer</strong></summary>
+
+![NetSentinel Packet Explorer](docs/screenshots/dashboard-packet-explorer.webp)
+
+Interactive inspection of structured packet metadata.
+
+</details>
+
+<details>
+<summary><strong>Investigation Reports</strong></summary>
+
+![NetSentinel Investigation Reports](docs/screenshots/dashboard-reports.webp)
+
+Structured investigation summaries and JSON report downloads.
+
+</details>
+
+All screenshots use synthetic network traffic.
+The dashboard is currently a development preview.
 
 ## Features
 
@@ -112,6 +164,39 @@ No external AI service or serialized model file is required.
 - Static security analysis
 - Git history secret scanning
 
+### Interactive Security Dashboard
+
+The Streamlit-based dashboard provides a graphical
+interface for offline network security investigations.
+
+- PCAP and PCAPNG file uploads
+- In-memory capture processing
+- Configurable packet processing limits
+- Interactive traffic visualization
+- Protocol and endpoint statistics
+- Destination port distribution
+- Traffic timeline visualization
+- Interactive packet and alert filters
+- Rule-based threat detection
+- Baseline-based ML anomaly detection
+- Structured JSON investigation report downloads
+- Dedicated dark cybersecurity theme
+- Organized investigation navigation
+
+The dashboard includes four workspaces:
+
+| Workspace | Purpose |
+|---|---|
+| Overview | Traffic statistics and visualization |
+| Threat Detection | Rule-based alerts and ML analysis |
+| Packet Explorer | Filtered packet metadata |
+| Reports | Structured investigation report downloads |
+
+Traffic filters affect the Overview and Packet Explorer
+workspaces. Detection and investigation reports use
+the complete processed capture independently of
+traffic filters.
+
 ## Architecture
 
 ```mermaid
@@ -153,6 +238,35 @@ flowchart TD
 
 The modular architecture separates data acquisition, metadata processing, statistical analysis, rule-based detection, machine learning, reporting, and operational logging.
 
+### Dashboard Architecture
+
+```mermaid
+flowchart TD
+    A[Streamlit Dashboard] --> B[Capture Upload]
+    B --> C[Input Validation]
+    C --> D[In-Memory Capture Processing]
+    D --> E[Structured Packet Metadata]
+
+    E --> F[Traffic Filtering]
+    F --> G[Overview]
+    F --> H[Packet Explorer]
+
+    E --> I[Rule-Based Detection]
+    J[Reference Capture] --> K[Baseline Training]
+    K --> L[ML Anomaly Detection]
+    E --> L
+
+    I --> M[Threat Detection]
+    L --> M
+
+    E --> N[Investigation Reporting]
+    I --> N
+    L --> N
+    N --> O[JSON Report Download]
+```
+
+The dashboard reuses the existing NetSentinel analysis, detection, feature extraction, and reporting modules.
+
 ## Technology Stack
 
 | Technology | Purpose |
@@ -169,6 +283,7 @@ The modular architecture separates data acquisition, metadata processing, statis
 | pip-audit | Dependency vulnerability auditing |
 | Gitleaks | Secret scanning |
 | GitHub Actions | Continuous integration |
+| Streamlit | Interactive security dashboard |
 
 ## Installation
 
@@ -283,6 +398,57 @@ Existing output files are not overwritten.
 
 Capture files and generated exports must be treated as potentially sensitive information and excluded from version control.
 
+### Interactive Dashboard — Development Preview
+
+> [!WARNING]
+> The dashboard is currently a development preview.
+> Dependency security remediation is pending.
+> Use only controlled synthetic captures in a local
+> development environment.
+
+From the repository root, while working on the dashboard
+development branch, install the optional dependencies:
+
+```bash
+python -m pip install -e ".[dashboard]"
+```
+
+Launch the dashboard:
+
+```bash
+python -m streamlit run src/netsentinel/dashboard.py
+```
+
+Open the local dashboard:
+
+http://127.0.0.1:8501
+
+#### Investigation Workflow
+
+1. Upload a PCAP or PCAPNG capture.
+2. Configure the maximum packet count.
+3. Select **Analyze capture**.
+4. Review the traffic statistics in **Overview**.
+5. Investigate alerts in **Threat Detection**.
+6. Optionally upload a representative ML baseline.
+7. Examine individual records in **Packet Explorer**.
+8. Download the investigation report from **Reports**.
+
+#### Dashboard Resource Limits
+
+| Resource | Limit |
+|---|---|
+| Target capture file | 50 MiB |
+| Target packet observations | 1–1,000 |
+| Baseline packet observations | Up to 1,000 |
+| Baseline behavioral windows | 30–1,000 |
+| Server address | 127.0.0.1 |
+| Default server port | 8501 |
+
+The dashboard does not provide live packet capture.
+Use the command-line interface for authorized live
+network monitoring.
+
 ## Command-Line Arguments
 
 | Argument | Description | Default |
@@ -376,6 +542,8 @@ The ML engine is intended to complement analyst investigation, not autonomously 
 ```text
 netsentinel/
 ├── .github/workflows/
+├── .streamlit/
+│   └── config.toml
 ├── benchmarks/
 │   └── evaluate_anomaly_model.py
 ├── docs/
@@ -386,6 +554,7 @@ netsentinel/
 │   ├── detection.py
 │   ├── features.py
 │   ├── anomaly.py
+│   ├── dashboard.py
 │   ├── reporting.py
 │   ├── export.py
 │   └── runlog.py
@@ -440,6 +609,33 @@ Evidence: [NetSentinel CI #56](https://github.com/mendenson/netsentinel/actions/
 
 Coverage and test badges represent measured v0.5.0 validation results, not live coverage measurements or detection accuracy.
 
+### v0.6.0 Development Validation
+
+| Metric | Measured Result |
+|---|---:|
+| Automated tests | 275 passed |
+| Dashboard tests | 35 passed |
+| Test success rate | 100% |
+| Combined statement and branch coverage | 98.75% |
+| Dashboard module coverage | 98.40% |
+| Local Bandit findings | 0 |
+| Minimum CI coverage threshold | 90% |
+
+Local validation was performed on Windows using
+Python 3.14.11.
+
+Linux CI testing and dependency consistency checks
+passed. Secret scanning also passed.
+
+The dependency security audit remains blocked by
+CVE-2026-137940 in Pillow.
+
+See [Issue #8](https://github.com/mendenson/netsentinel/issues/8)
+for remediation tracking.
+
+These results represent development validation,
+not an officially released version.
+
 ## Technical Documentation
 
 - [v0.1.0 Security Assessment](docs/security-assessment.md)
@@ -448,6 +644,7 @@ Coverage and test badges represent measured v0.5.0 validation results, not live 
 - [v0.3.0 Security Assessment](docs/security-assessment-v0.3.0.md)
 - [v0.4.0 Security and Functional Assessment](docs/security-assessment-v0.4.0.md)
 - [v0.5.0 Security, Functional and ML Assessment](docs/security-assessment-v0.5.0.md)
+- [v0.6.0 Security and Functional Assessment — Development Preview](docs/security-assessment-v0.6.0.md)
 
 The historical performance benchmark evaluates synthetic metadata processing and report generation, not live capture throughput or offline parsing performance.
 
@@ -469,6 +666,14 @@ The historical performance benchmark evaluates synthetic metadata processing and
 - Reports and logs do not establish forensic chain of custody.
 - Unexpected interruptions may leave incomplete outputs.
 - Production throughput and real-world detection performance are not established.
+- The dashboard supports offline investigations only.
+- The dashboard is designed for local use and does not
+  implement production authentication or access control.
+- Uploaded capture data may remain in memory during
+  the investigation session.
+- Public dashboard deployment has not been validated.
+- Dashboard release is pending remediation of the
+  upstream Pillow dependency vulnerability.
 
 The absence of alerts does not establish that a network is secure.
 
@@ -479,7 +684,11 @@ The absence of alerts does not establish that a network is secure.
 - [x] Phase 3 — Threat Detection (v0.3.0)
 - [x] Phase 4 — Reporting and Offline Analysis (v0.4.0)
 - [x] Phase 5 — Machine Learning Anomaly Detection (v0.5.0)
-- [ ] Phase 6 — Interactive Security Dashboard (v1.0.0)
+- [ ] Phase 6 — Interactive Security Dashboard (v0.6.0)
+  - Implementation completed
+  - Documentation in progress
+  - Security remediation pending
+  - Release pending
 
 ## Author
 

@@ -195,3 +195,35 @@ def detect_threats(packets: list[dict]) -> list[dict]:
         + detect_traffic_burst(packets)
         + detect_host_sweep(packets)
     )
+
+def filter_alerts(
+    alerts: list[dict],
+    *,
+    severities: list[str] | None = None,
+    rule_ids: list[str] | None = None,
+    source_ips: list[str] | None = None,
+) -> list[dict]:
+    """Filter alerts without modifying detection results."""
+
+    severities = set(severities or [])
+    rule_ids = set(rule_ids or [])
+    source_ips = set(source_ips or [])
+
+    return [
+        alert
+        for alert in alerts
+        if (
+            (
+                not severities
+                or alert["severity"] in severities
+            )
+            and (
+                not rule_ids
+                or alert["rule_id"] in rule_ids
+            )
+            and (
+                not source_ips
+                or alert["src_ip"] in source_ips
+            )
+        )
+    ]
