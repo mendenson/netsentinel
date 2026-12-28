@@ -644,6 +644,7 @@ not an officially released version.
 - [v0.3.0 Security Assessment](docs/security-assessment-v0.3.0.md)
 - [v0.4.0 Security and Functional Assessment](docs/security-assessment-v0.4.0.md)
 - [v0.5.0 Security, Functional and ML Assessment](docs/security-assessment-v0.5.0.md)
+- [v0.6.0 Security and Functional Assessment — Development Preview](docs/security-assessment-v0.6.0.md)
 
 The historical performance benchmark evaluates synthetic metadata processing and report generation, not live capture throughput or offline parsing performance.
 
