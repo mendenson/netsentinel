@@ -400,3 +400,14 @@ and complete final security verification.
 This assessment does not constitute security certification
 or a guarantee that the application is free from
 vulnerabilities.
+
+### Revalidation — December 28, 2026
+
+- Automated tests: 275 passed.
+- Combined coverage: 98.75%.
+- Dashboard coverage: 98.40%.
+- Bandit: 2,218 lines of code scanned.
+- Bandit findings: 0.
+- Lines excluded using nosec: 0.
+- Dependency consistency: passed.
+- Pillow vulnerability CVE-2026-137940: unresolved.
