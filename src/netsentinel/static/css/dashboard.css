@@ -1,0 +1,261 @@
+:root {
+    color-scheme: dark;
+
+    --background: #0B1220;
+    --sidebar: #0F1929;
+    --surface: #19263A;
+    --border: #2D4058;
+    --text: #E5EDF7;
+    --muted: #94A3B8;
+    --accent: #38BDF8;
+    --success: #34D399;
+    --warning: #FBBF24;
+    --error: #F87171;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+body {
+    margin: 0;
+    display: flex;
+    min-height: 100vh;
+    background: var(--background);
+    color: var(--text);
+    font-family: system-ui, sans-serif;
+}
+
+.sidebar {
+    width: 280px;
+    flex-shrink: 0;
+    padding: 24px;
+    background: var(--sidebar);
+    border-right: 1px solid var(--border);
+}
+
+.sidebar h2 {
+    font-size: 20px;
+    margin-top: 0;
+}
+
+form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+input,
+button {
+    padding: 12px;
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font: inherit;
+}
+
+input {
+    background: var(--surface);
+    color: var(--text);
+}
+
+button {
+    background: var(--accent);
+    color: var(--background);
+    font-weight: 600;
+    cursor: pointer;
+    margin-top: 8px;
+}
+
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+input:focus-visible,
+button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+}
+
+small,
+header p,
+.chart-card p {
+    color: var(--muted);
+}
+
+.workspace {
+    flex: 1;
+    min-width: 0;
+    padding: 32px;
+}
+
+header h1 {
+    font-size: 38px;
+    margin: 0;
+}
+
+header p {
+    margin-top: 6px;
+}
+
+.status {
+    padding: 14px;
+    border-radius: 6px;
+    background: var(--surface);
+}
+
+.status.success {
+    color: var(--success);
+}
+
+.status.error {
+    color: var(--error);
+}
+
+.warning {
+    color: var(--warning);
+}
+
+.metrics {
+    display: grid;
+    gap: 12px;
+    margin: 16px 0;
+}
+
+.three-columns {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.four-columns {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.metric,
+.chart-card {
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 18px;
+    background: var(--sidebar);
+}
+
+.metric span {
+    display: block;
+    font-size: 14px;
+    color: var(--muted);
+}
+
+.metric strong {
+    display: block;
+    margin-top: 8px;
+    font-size: 28px;
+}
+
+.chart-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.chart-card h3 {
+    margin-top: 0;
+}
+
+.full-width {
+    grid-column: 1 / -1;
+}
+
+@media (max-width: 950px) {
+
+    body {
+        flex-direction: column;
+    }
+
+    .sidebar {
+        width: 100%;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .workspace {
+        padding: 20px;
+    }
+
+    .four-columns,
+    .three-columns {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .chart-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Traffic filters */
+
+.filter-panel {
+    margin-top: 28px;
+    padding-top: 24px;
+    border-top: 1px solid #2D4058;
+}
+
+.filter-panel h2 {
+    margin-bottom: 20px;
+}
+
+.filter-panel select {
+    width: 100%;
+    padding: 8px;
+    background-color: #19263A;
+    color: #E5EDF7;
+    border: 1px solid #2D4058;
+    border-radius: 6px;
+    font: inherit;
+    box-sizing: border-box;
+}
+
+.filter-panel select option {
+    padding: 5px;
+}
+
+.filter-panel select:focus-visible {
+    outline: 2px solid #38BDF8;
+    outline-offset: 2px;
+}
+
+.secondary-button {
+    background-color: transparent;
+    color: #E5EDF7;
+    border: 1px solid #2D4058;
+}
+
+.secondary-button:hover:not(:disabled) {
+    background-color: #19263A;
+    border-color: #38BDF8;
+}
+
+#clear-investigation {
+    width: 100%;
+    margin-top: 24px;
+}
+
+.filter-summary {
+    color: #94A3B8;
+    font-size: 0.9rem;
+    margin-bottom: 16px;
+}
+
+.status.warning {
+    color: #FBBF24;
+}
+
+select:disabled,
+button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}

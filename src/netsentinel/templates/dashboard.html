@@ -1,20 +1,209 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0">
 
     <title>NetSentinel</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/dashboard.css') }}">
+
+    <script src="{{ url_for('plotly_script') }}" defer></script>
+
+    <script src="{{ url_for('static', filename='js/dashboard.js') }}"
+            defer></script>
 </head>
 
 <body>
-    <main>
-        <h1>NetSentinel</h1>
 
-        <p>Network Security Analysis Dashboard</p>
+    <aside class="sidebar">
 
-        <p>Select a capture file to begin an investigation.</p>
+        <h2>Offline Investigation</h2>
+
+        <form id="capture-form"
+              data-max-file-size="{{ max_file_size }}">
+
+            <label for="capture-file">
+                Upload a capture file
+            </label>
+
+            <input type="file"
+                   id="capture-file"
+                   accept=".pcap,.pcapng"
+                   required>
+
+            <small>Maximum file size: 50 MiB</small>
+
+            <label for="packet-limit">
+                Maximum packets to process
+            </label>
+
+            <input type="number"
+                   id="packet-limit"
+                   min="1"
+                   max="{{ max_packet_count }}"
+                   value="{{ max_packet_count }}"
+                   required>
+
+            <button type="submit" id="analyze-button">
+                Analyze capture
+            </button>
+
+        </form>
+
+        <section id="traffic-filters" class="filter-panel" hidden>
+            <h2>Traffic Filters</h2>
+
+            <form id="filter-form">
+                <label for="filter-protocols">Protocols</label>
+                <select id="filter-protocols" multiple size="3"></select>
+
+                <label for="filter-source-ips">Source IPs</label>
+                <select id="filter-source-ips" multiple size="4"></select>
+
+                <label for="filter-destination-ips">Destination IPs</label>
+                <select id="filter-destination-ips" multiple size="4"></select>
+
+                <label for="filter-destination-ports">Destination ports</label>
+                <select id="filter-destination-ports" multiple size="4"></select>
+
+                <small>
+                    Hold Ctrl or Command to select multiple values.
+                    No selection means all values.
+                </small>
+
+                <button type="submit" id="apply-filters">
+                    Apply filters
+                </button>
+
+                <button type="button"
+                        id="clear-filters"
+                        class="secondary-button">
+                    Clear filters
+                </button>
+
+                <small>
+                    Traffic filters affect the traffic overview only.
+                </small>
+            </form>
+
+            <button type="button"
+                    id="clear-investigation"
+                    class="secondary-button">
+                Clear investigation
+            </button>
+        </section>
+
+    </aside>
+
+    <main class="workspace">
+
+        <header>
+            <h1>NetSentinel</h1>
+            <p>Network Security Analysis Dashboard</p>
+        </header>
+
+        <p id="status" role="status" class="status">
+            Choose a capture file to begin an investigation.
+        </p>
+
+        <section id="results" hidden>
+
+            <p id="capture-name"></p>
+
+            <div class="metrics three-columns">
+
+                <article class="metric">
+                    <span>Total packets</span>
+                    <strong id="total-packets">0</strong>
+                </article>
+
+                <article class="metric">
+                    <span>IP packets</span>
+                    <strong id="ip-packets">0</strong>
+                </article>
+
+                <article class="metric">
+                    <span>Non-IP packets</span>
+                    <strong id="non-ip-packets">0</strong>
+                </article>
+
+            </div>
+
+            <p id="packet-warning" class="warning" hidden>
+                Packet processing limit reached.
+                Additional packets may exist.
+            </p>
+
+            <h2>Traffic Overview</h2>
+
+            <p id="filter-summary" class="filter-summary"></p>
+
+            <div class="metrics four-columns">
+
+                <article class="metric">
+                    <span>Captured IP bytes</span>
+                    <strong id="captured-bytes">0</strong>
+                </article>
+
+                <article class="metric">
+                    <span>Unique source IPs</span>
+                    <strong id="source-ips">0</strong>
+                </article>
+
+                <article class="metric">
+                    <span>Unique destination IPs</span>
+                    <strong id="destination-ips">0</strong>
+                </article>
+
+                <article class="metric">
+                    <span>Directional flows</span>
+                    <strong id="directional-flows">0</strong>
+                </article>
+
+            </div>
+
+            <div class="chart-grid">
+
+                <article class="chart-card">
+                    <h3>Protocol Distribution</h3>
+                    <div id="protocol-chart"></div>
+                </article>
+
+                <article class="chart-card">
+                    <h3>Top Destination Ports</h3>
+                    <div id="ports-chart"></div>
+                </article>
+
+                <article class="chart-card">
+                    <h3>Top Source Endpoints</h3>
+                    <div id="source-chart"></div>
+                </article>
+
+                <article class="chart-card">
+                    <h3>Top Destination Endpoints</h3>
+                    <div id="destination-chart"></div>
+                </article>
+
+                <article class="chart-card full-width">
+                    <h3>Traffic Timeline</h3>
+
+                    <p>
+                        Five-second windows relative to the
+                        earliest IP packet.
+                    </p>
+
+                    <div id="timeline-chart"></div>
+                </article>
+
+            </div>
+
+        </section>
+
     </main>
+
 </body>
 </html>
